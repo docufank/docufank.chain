@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 
 	"github.com/docufank/docufank.chain/internal/chain"
@@ -13,13 +14,15 @@ import (
 	"github.com/docufank/docufank.chain/internal/tx"
 )
 
-func newTestServer() *Server {
+func newTestServer(t *testing.T) *Server {
+	t.Helper()
+	dir := t.TempDir()
 	c := chain.NewWithAlloc(map[string]int64{"df1alice": 1000})
 	return &Server{
 		Chain:       c,
 		Mempool:     mempool.New(),
-		ChainFile:   "test_chain.json",
-		MempoolFile: "test_mempool.json",
+		ChainFile:   filepath.Join(dir, "chain.json"),
+		MempoolFile: filepath.Join(dir, "mempool.json"),
 	}
 }
 
@@ -40,7 +43,7 @@ func call(t *testing.T, s *Server, method string, params interface{}) map[string
 }
 
 func TestGetBlockCount(t *testing.T) {
-	s := newTestServer()
+	s := newTestServer(t)
 	resp := call(t, s, "getblockcount", nil)
 	if resp["result"].(float64) != 1 {
 		t.Fatalf("expected 1 block, got %v", resp["result"])
@@ -48,7 +51,7 @@ func TestGetBlockCount(t *testing.T) {
 }
 
 func TestGetBalance(t *testing.T) {
-	s := newTestServer()
+	s := newTestServer(t)
 	resp := call(t, s, "getbalance", map[string]string{"address": "df1alice"})
 	result := resp["result"].(map[string]interface{})
 	if result["balance"].(float64) != 1000 {
@@ -57,7 +60,7 @@ func TestGetBalance(t *testing.T) {
 }
 
 func TestSendRawTransaction(t *testing.T) {
-	s := newTestServer()
+	s := newTestServer(t)
 	kp, _ := crypto.GenerateKeyPair()
 	tr := tx.Transaction{
 		From:       "df1alice",
@@ -77,7 +80,7 @@ func TestSendRawTransaction(t *testing.T) {
 }
 
 func TestUnknownMethod(t *testing.T) {
-	s := newTestServer()
+	s := newTestServer(t)
 	resp := call(t, s, "doesnotexist", nil)
 	if resp["error"] == nil {
 		t.Fatal("expected error for unknown method")

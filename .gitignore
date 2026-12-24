@@ -40,3 +40,7 @@ keypair.json
 mempool.json
 
 wallet.json
+
+internal/rpc/test_*.json
+
+internal/rpc/test_*.json
