@@ -22,6 +22,38 @@ This document describes the security policy and vulnerability reporting process 
 
 
 
+\## Table of Contents
+
+
+
+\- \[Supported Versions](#supported-versions)
+
+\- \[Reporting a Vulnerability](#reporting-a-vulnerability)
+
+\- \[Security Scope](#security-scope)
+
+\- \[Out of Scope](#out-of-scope)
+
+\- \[Responsible Disclosure](#responsible-disclosure)
+
+\- \[Private Key and Wallet Security](#private-key-and-wallet-security)
+
+\- \[Network and RPC Security](#network-and-rpc-security)
+
+\- \[Dependency Security](#dependency-security)
+
+\- \[Security Best Practices for Contributors](#security-best-practices-for-contributors)
+
+\- \[Security Disclaimer](#security-disclaimer)
+
+\- \[Contact and Repository](#contact-and-repository)
+
+
+
+\---
+
+
+
 \## Supported Versions
 
 
@@ -50,7 +82,7 @@ Users are encouraged to use the latest available version and review relevant cha
 
 
 
-Please do not disclose security vulnerabilities through public GitHub Issues.
+\*\*Please do not disclose security vulnerabilities through public GitHub Issues.\*\*
 
 
 
@@ -526,11 +558,11 @@ Do not use docufank.chain to protect high-value financial assets, sensitive prod
 
 
 
-Project: docufank.chain
+\*\*Project:\*\* docufank.chain
 
 
 
-Source code:
+\*\*Source code:\*\*
 
 
 

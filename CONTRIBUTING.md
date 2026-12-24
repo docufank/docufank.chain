@@ -18,35 +18,43 @@ Contributions from developers, researchers, security enthusiasts, and documentat
 
 
 
+\---
+
+
+
 \## Table of Contents
 
 
 
-\- Code of Conduct
+\- \[Code of Conduct](#code-of-conduct)
 
-\- Ways to Contribute
+\- \[Ways to Contribute](#ways-to-contribute)
 
-\- Getting Started
+\- \[Getting Started](#getting-started)
 
-\- Development Environment
+\- \[Development Environment](#development-environment)
 
-\- Development Workflow
+\- \[Development Workflow](#development-workflow)
 
-\- Coding Standards
+\- \[Coding Standards](#coding-standards)
 
-\- Testing Requirements
+\- \[Testing Requirements](#testing-requirements)
 
-\- Commit Guidelines
+\- \[Commit Guidelines](#commit-guidelines)
 
-\- Pull Request Guidelines
+\- \[Pull Request Guidelines](#pull-request-guidelines)
 
-\- Areas Requiring Special Attention
+\- \[Areas Requiring Special Attention](#areas-requiring-special-attention)
 
-\- Security Considerations
+\- \[Security Considerations](#security-considerations)
 
-\- Documentation Contributions
+\- \[Documentation Contributions](#documentation-contributions)
 
-\- License
+\- \[License](#license)
+
+
+
+\---
 
 
 
@@ -496,7 +504,29 @@ refactor: simplify rpc handlers
 
 security: improve wallet key handling
 
+chore: update project configuration
+
 ```
+
+
+
+Common commit types:
+
+
+
+\- `feat`: Add a new feature.
+
+\- `fix`: Fix a bug.
+
+\- `docs`: Documentation changes.
+
+\- `test`: Add or update tests.
+
+\- `refactor`: Improve code without changing behavior.
+
+\- `security`: Security-related improvements.
+
+\- `chore`: Maintenance and configuration changes.
 
 
 
@@ -516,9 +546,9 @@ Before opening a Pull Request:
 
 \- Run all relevant tests.
 
-\- Format the code using gofmt.
+\- Format the code using `gofmt`.
 
-\- Run go vet.
+\- Run `go vet`.
 
 \- Update documentation when necessary.
 
@@ -728,38 +758,6 @@ Changes involving local blockchain or wallet storage must consider:
 
 
 
-\## Documentation Contributions
-
-
-
-Documentation improvements are welcome.
-
-
-
-Please update relevant documentation when introducing:
-
-
-
-\- New CLI commands.
-
-\- New RPC methods.
-
-\- New transaction types.
-
-\- New configuration options.
-
-\- New networking behavior.
-
-\- Changes to blockchain validation.
-
-\- Changes to wallet operations.
-
-
-
-Examples should be tested whenever practical.
-
-
-
 \## Security Considerations
 
 
@@ -801,6 +799,38 @@ keypair.json
 
 
 For vulnerability reports, follow the instructions in \[SECURITY.md](SECURITY.md).
+
+
+
+\## Documentation Contributions
+
+
+
+Documentation improvements are welcome.
+
+
+
+Please update relevant documentation when introducing:
+
+
+
+\- New CLI commands.
+
+\- New RPC methods.
+
+\- New transaction types.
+
+\- New configuration options.
+
+\- New networking behavior.
+
+\- Changes to blockchain validation.
+
+\- Changes to wallet operations.
+
+
+
+Examples should be tested whenever practical.
 
 
 
