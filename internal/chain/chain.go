@@ -7,29 +7,44 @@ import (
 	"github.com/docufank/docufank.chain/internal/crypto"
 )
 
+const DefaultDifficulty = 2
+
 type Chain struct {
 	Blocks []block.Block `json:"blocks"`
 }
 
 func New() *Chain {
-	genesis := block.New(0, "0", "genesis", 0)
+	genesis := block.New(0, "0", "genesis", DefaultDifficulty)
 	return &Chain{Blocks: []block.Block{genesis}}
 }
 
-// Add menambah blok tanpa tanda tangan (kompatibel dengan pemakaian lama).
 func (c *Chain) Add(docHash string) block.Block {
-	return c.AddSigned(docHash, "", "")
+	return c.AddDifficulty(docHash, DefaultDifficulty)
 }
 
-// AddSigned menambah blok dengan signer dan signature.
-func (c *Chain) AddSigned(docHash, signer, signature string) block.Block {
+func (c *Chain) AddDifficulty(docHash string, difficulty int) block.Block {
 	prev := c.Blocks[len(c.Blocks)-1]
-	b := block.New(len(c.Blocks), prev.Hash, docHash, 0)
-	b.Signer = signer
-	b.Signature = signature
-	b.Hash = b.CalculateHash()
+	b := block.New(len(c.Blocks), prev.Hash, docHash, difficulty)
 	c.Blocks = append(c.Blocks, b)
 	return b
+}
+
+func (c *Chain) AddSigned(docHash, privateKeyHex string, difficulty int) (block.Block, error) {
+	kp, err := crypto.KeyPairFromPrivate(privateKeyHex)
+	if err != nil {
+		return block.Block{}, err
+	}
+	prev := c.Blocks[len(c.Blocks)-1]
+	b := block.New(len(c.Blocks), prev.Hash, docHash, difficulty)
+	b.Signer = kp.Public
+	b.Mine()
+	sig, err := crypto.Sign(privateKeyHex, b.Hash)
+	if err != nil {
+		return block.Block{}, err
+	}
+	b.Signature = sig
+	c.Blocks = append(c.Blocks, b)
+	return b, nil
 }
 
 func (c *Chain) Validate() error {
@@ -41,6 +56,13 @@ func (c *Chain) Validate() error {
 		}
 		if cur.Hash != cur.CalculateHash() {
 			return fmt.Errorf("hash mismatch at index %d", cur.Index)
+		}
+		target := ""
+		for j := 0; j < cur.Difficulty; j++ {
+			target += "0"
+		}
+		if target != "" && (len(cur.Hash) < cur.Difficulty || cur.Hash[:cur.Difficulty] != target) {
+			return fmt.Errorf("difficulty not met at index %d", cur.Index)
 		}
 		if cur.Signer != "" {
 			if !crypto.Verify(cur.Signer, cur.Hash, cur.Signature) {

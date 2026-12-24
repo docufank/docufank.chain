@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 
-	"github.com/docufank/docufank.chain/internal/block"
 	"github.com/docufank/docufank.chain/internal/chain"
 	"github.com/docufank/docufank.chain/internal/crypto"
 	"github.com/docufank/docufank.chain/internal/doc"
@@ -66,11 +66,26 @@ func main() {
 		switch os.Args[1] {
 		case "add":
 			if len(os.Args) < 3 {
-				fmt.Println("Usage: docufank add <file> [--sign]")
+				fmt.Println("Usage: docufank add <file> [--sign] [--difficulty N]")
 				return
 			}
 			docPath := os.Args[2]
-			sign := len(os.Args) > 3 && os.Args[3] == "--sign"
+			sign := false
+			difficulty := chain.DefaultDifficulty
+			for i := 3; i < len(os.Args); i++ {
+				if os.Args[i] == "--sign" {
+					sign = true
+				}
+				if os.Args[i] == "--difficulty" && i+1 < len(os.Args) {
+					n, err := strconv.Atoi(os.Args[i+1])
+					if err != nil || n < 0 {
+						fmt.Println("Error: invalid difficulty")
+						return
+					}
+					difficulty = n
+					i++
+				}
+			}
 
 			h, err := doc.HashFile(docPath)
 			if err != nil {
@@ -78,7 +93,6 @@ func main() {
 				return
 			}
 
-			// Tolak duplikat: jika doc hash sudah tercatat, jangan tambah blok baru.
 			for _, b := range c.Blocks {
 				if b.DocHash == h {
 					fmt.Printf("Document already recorded at block #%d\n", b.Index)
@@ -86,34 +100,30 @@ func main() {
 				}
 			}
 
-			var b block.Block
 			if sign {
 				kp, err := loadKey()
 				if err != nil {
 					fmt.Println("Error: keypair not found. Run 'docufank keygen' first.")
 					return
 				}
-				prev := c.Blocks[len(c.Blocks)-1]
-				tmp := block.New(len(c.Blocks), prev.Hash, h, 0)
-				tmp.Signer = kp.Public
-				tmp.Hash = tmp.CalculateHash()
-				sig, err := crypto.Sign(kp.Private, tmp.Hash)
+				b, err := c.AddSigned(h, kp.Private, difficulty)
 				if err != nil {
 					fmt.Println("Error:", err)
 					return
 				}
-				b = c.AddSigned(h, kp.Public, sig)
-			} else {
-				b = c.Add(h)
-			}
-
-			if err := storage.Save(chainFile, c); err != nil {
-				fmt.Println("Error:", err)
-				return
-			}
-			fmt.Printf("Recorded doc hash %s at block #%d\n", h, b.Index)
-			if b.Signer != "" {
+				if err := storage.Save(chainFile, c); err != nil {
+					fmt.Println("Error:", err)
+					return
+				}
+				fmt.Printf("Recorded doc hash %s at block #%d (difficulty %d, nonce %d)\n", h, b.Index, b.Difficulty, b.Nonce)
 				fmt.Printf("Signed by %s\n", b.Signer)
+			} else {
+				b := c.AddDifficulty(h, difficulty)
+				if err := storage.Save(chainFile, c); err != nil {
+					fmt.Println("Error:", err)
+					return
+				}
+				fmt.Printf("Recorded doc hash %s at block #%d (difficulty %d, nonce %d)\n", h, b.Index, b.Difficulty, b.Nonce)
 			}
 
 		case "verify":
@@ -142,7 +152,7 @@ func main() {
 
 		case "list":
 			for _, b := range c.Blocks {
-				fmt.Printf("#%d %s %s\n", b.Index, b.Hash, b.DocHash)
+				fmt.Printf("#%d %s %s (diff %d, nonce %d)\n", b.Index, b.Hash, b.DocHash, b.Difficulty, b.Nonce)
 			}
 			if err := c.Validate(); err != nil {
 				fmt.Println("Chain invalid:", err)

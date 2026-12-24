@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 )
 
 type KeyPair struct {
@@ -19,6 +20,21 @@ func GenerateKeyPair() (KeyPair, error) {
 	return KeyPair{
 		Public:  hex.EncodeToString(pub),
 		Private: hex.EncodeToString(priv),
+	}, nil
+}
+
+func KeyPairFromPrivate(privateHex string) (KeyPair, error) {
+	priv, err := hex.DecodeString(privateHex)
+	if err != nil {
+		return KeyPair{}, err
+	}
+	if len(priv) != ed25519.PrivateKeySize {
+		return KeyPair{}, fmt.Errorf("invalid private key length")
+	}
+	pub := ed25519.PrivateKey(priv).Public().(ed25519.PublicKey)
+	return KeyPair{
+		Public:  hex.EncodeToString(pub),
+		Private: privateHex,
 	}, nil
 }
 
