@@ -17,6 +17,7 @@ func GenerateKeyPair() (KeyPair, error) {
 	if err != nil {
 		return KeyPair{}, err
 	}
+
 	return KeyPair{
 		Public:  hex.EncodeToString(pub),
 		Private: hex.EncodeToString(priv),
@@ -26,35 +27,50 @@ func GenerateKeyPair() (KeyPair, error) {
 func KeyPairFromPrivate(privateHex string) (KeyPair, error) {
 	priv, err := hex.DecodeString(privateHex)
 	if err != nil {
-		return KeyPair{}, err
+		return KeyPair{}, fmt.Errorf("invalid private key encoding: %w", err)
 	}
+
 	if len(priv) != ed25519.PrivateKeySize {
 		return KeyPair{}, fmt.Errorf("invalid private key length")
 	}
-	pub := ed25519.PrivateKey(priv).Public().(ed25519.PublicKey)
+
+	publicKey := ed25519.PrivateKey(priv).Public().(ed25519.PublicKey)
+
 	return KeyPair{
-		Public:  hex.EncodeToString(pub),
-		Private: privateHex,
+		Public:  hex.EncodeToString(publicKey),
+		Private: hex.EncodeToString(priv),
 	}, nil
 }
 
 func Sign(privateHex, message string) (string, error) {
 	priv, err := hex.DecodeString(privateHex)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("invalid private key encoding: %w", err)
 	}
-	sig := ed25519.Sign(ed25519.PrivateKey(priv), []byte(message))
-	return hex.EncodeToString(sig), nil
+
+	if len(priv) != ed25519.PrivateKeySize {
+		return "", fmt.Errorf("invalid private key length")
+	}
+
+	signature := ed25519.Sign(ed25519.PrivateKey(priv), []byte(message))
+
+	return hex.EncodeToString(signature), nil
 }
 
 func Verify(publicHex, message, signatureHex string) bool {
 	pub, err := hex.DecodeString(publicHex)
-	if err != nil {
+	if err != nil || len(pub) != ed25519.PublicKeySize {
 		return false
 	}
+
 	sig, err := hex.DecodeString(signatureHex)
-	if err != nil {
+	if err != nil || len(sig) != ed25519.SignatureSize {
 		return false
 	}
-	return ed25519.Verify(ed25519.PublicKey(pub), []byte(message), sig)
+
+	return ed25519.Verify(
+		ed25519.PublicKey(pub),
+		[]byte(message),
+		sig,
+	)
 }

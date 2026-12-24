@@ -42,3 +42,33 @@ keypair.json
 
 # RPC test artifacts
 internal/rpc/test_*.json
+# Private wallet and blockchain runtime data
+wallet.json
+wallet.encrypted.json
+wallet*.json
+keypair.json
+chain.json
+mempool.json
+
+# Sensitive credentials
+.env
+.env.*
+*.pem
+*.key
+
+# Local backups
+*.bak
+*.backup
+*.old
+
+# Local runtime data
+internal/rpc/test_*.json
+
+# JSON backups and local blockchain data
+*.backup.json
+*.bak.json
+*.old.json
+chain*.json
+mempool*.json
+wallet*.json
+keypair*.json
