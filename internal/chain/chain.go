@@ -5,19 +5,27 @@ import (
 
 	"github.com/docufank/docufank.chain/internal/block"
 	"github.com/docufank/docufank.chain/internal/crypto"
+	"github.com/docufank/docufank.chain/internal/mempool"
 	"github.com/docufank/docufank.chain/internal/state"
-	"github.com/docufank/docufank.chain/internal/tx"
 )
 
 const DefaultDifficulty = 2
 
 type Chain struct {
-	Blocks []block.Block `json:"blocks"`
+	Blocks []block.Block    `json:"blocks"`
+	Alloc  map[string]int64 `json:"alloc,omitempty"`
 }
 
 func New() *Chain {
+	return NewWithAlloc(nil)
+}
+
+func NewWithAlloc(alloc map[string]int64) *Chain {
 	genesis := block.New(0, "0", "genesis", DefaultDifficulty)
-	return &Chain{Blocks: []block.Block{genesis}}
+	if alloc == nil {
+		alloc = map[string]int64{}
+	}
+	return &Chain{Blocks: []block.Block{genesis}, Alloc: alloc}
 }
 
 func (c *Chain) Add(docHash string) block.Block {
@@ -49,19 +57,39 @@ func (c *Chain) AddSigned(docHash, privateKeyHex string, difficulty int) (block.
 	return b, nil
 }
 
-func (c *Chain) AddBlockWithTx(txs []tx.Transaction, signer, signature string, difficulty int) block.Block {
+func (c *Chain) MineFromMempool(m *mempool.Mempool, st *state.State, difficulty int) (block.Block, error) {
+	txs := m.Sorted()
+	if len(txs) == 0 {
+		return block.Block{}, fmt.Errorf("mempool empty")
+	}
 	prev := c.Blocks[len(c.Blocks)-1]
 	b := block.New(len(c.Blocks), prev.Hash, "", difficulty)
 	b.Transactions = txs
-	b.Signer = signer
 	b.Mine()
-	b.Signature = signature
+	stCopy := state.New()
+	stCopy.ApplyGenesis(c.Alloc)
+	stCopy.Accounts = copyAccounts(st.Accounts)
+	for _, t := range txs {
+		if err := stCopy.ApplyTx(t.From, t.To, t.Amount, t.Nonce); err != nil {
+			return block.Block{}, err
+		}
+	}
 	c.Blocks = append(c.Blocks, b)
-	return b
+	m.Drain()
+	return b, nil
+}
+
+func copyAccounts(src map[string]state.Account) map[string]state.Account {
+	dst := make(map[string]state.Account, len(src))
+	for k, v := range src {
+		dst[k] = v
+	}
+	return dst
 }
 
 func (c *Chain) Validate() error {
 	st := state.New()
+	st.ApplyGenesis(c.Alloc)
 	for i := 1; i < len(c.Blocks); i++ {
 		cur := c.Blocks[i]
 		prev := c.Blocks[i-1]
@@ -83,7 +111,6 @@ func (c *Chain) Validate() error {
 				return fmt.Errorf("invalid signature at index %d", cur.Index)
 			}
 		}
-		// validasi transaksi
 		for _, t := range cur.Transactions {
 			if !t.Verify() {
 				return fmt.Errorf("invalid tx signature at block %d", cur.Index)

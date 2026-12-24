@@ -51,6 +51,14 @@ func (s *State) Balance(addr string) int64 {
 	return s.Accounts[addr].Balance
 }
 
+func (s *State) ApplyGenesis(alloc map[string]int64) {
+	for addr, amt := range alloc {
+		acc := s.Accounts[addr]
+		acc.Balance += amt
+		s.Accounts[addr] = acc
+	}
+}
+
 func (s *State) Nonce(addr string) int64 {
 	return s.Accounts[addr].Nonce
 }

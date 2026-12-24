@@ -6,18 +6,19 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/docufank/docufank.chain/internal/block"
 	"github.com/docufank/docufank.chain/internal/chain"
 	"github.com/docufank/docufank.chain/internal/crypto"
 	"github.com/docufank/docufank.chain/internal/doc"
+	"github.com/docufank/docufank.chain/internal/mempool"
 	"github.com/docufank/docufank.chain/internal/state"
 	"github.com/docufank/docufank.chain/internal/storage"
 	"github.com/docufank/docufank.chain/internal/tx"
 )
 
 const (
-	chainFile = "chain.json"
-	keyFile   = "keypair.json"
+	chainFile   = "chain.json"
+	keyFile     = "keypair.json"
+	mempoolFile = "mempool.json"
 )
 
 func loadKey() (crypto.KeyPair, error) {
@@ -48,8 +49,29 @@ func loadChain() *chain.Chain {
 	return c
 }
 
+func loadMempool() *mempool.Mempool {
+	data, err := os.ReadFile(mempoolFile)
+	if err != nil {
+		return mempool.New()
+	}
+	var m mempool.Mempool
+	if err := json.Unmarshal(data, &m); err != nil {
+		return mempool.New()
+	}
+	return &m
+}
+
+func saveMempool(m *mempool.Mempool) error {
+	data, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(mempoolFile, data, 0644)
+}
+
 func buildState(c *chain.Chain) *state.State {
 	st := state.New()
+	st.ApplyGenesis(c.Alloc)
 	for i := 1; i < len(c.Blocks); i++ {
 		for _, t := range c.Blocks[i].Transactions {
 			st.ApplyTx(t.From, t.To, t.Amount, t.Nonce)
@@ -60,7 +82,7 @@ func buildState(c *chain.Chain) *state.State {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Println("Usage: docufank <keygen|add|verify|list|balance|tx|state> [args]")
+		fmt.Println("Usage: docufank <keygen|add|verify|list|balance|state|tx|mempool|mine> [args]")
 		return
 	}
 
@@ -94,8 +116,28 @@ func main() {
 			fmt.Printf("%s balance=%d nonce=%d\n", addr, acc.Balance, acc.Nonce)
 		}
 
+	case "fund":
+		if len(os.Args) < 4 {
+			fmt.Println("Usage: docufank fund <address> <amount>")
+			return
+		}
+		amount, err := strconv.ParseInt(os.Args[3], 10, 64)
+		if err != nil || amount <= 0 {
+			fmt.Println("Error: invalid amount")
+			return
+		}
+		c := loadChain()
+		if c.Alloc == nil {
+			c.Alloc = map[string]int64{}
+		}
+		c.Alloc[os.Args[2]] += amount
+		if err := storage.Save(chainFile, c); err != nil {
+			fmt.Println("Error:", err)
+			return
+		}
+		fmt.Printf("Funded %s with %d (total %d)\n", os.Args[2], amount, c.Alloc[os.Args[2]])
+
 	case "tx":
-		// docufank tx <to> <amount>
 		if len(os.Args) < 4 {
 			fmt.Println("Usage: docufank tx <to> <amount>")
 			return
@@ -112,34 +154,67 @@ func main() {
 		}
 		c := loadChain()
 		st := buildState(c)
+		m := loadMempool()
 		t := tx.Transaction{
 			From:   kp.Public,
 			To:     os.Args[2],
 			Amount: amount,
 			Nonce:  st.Nonce(kp.Public),
 		}
+		for _, p := range m.Txs {
+			if p.From == kp.Public {
+				t.Nonce++
+			}
+		}
 		if err := t.Sign(kp.Private); err != nil {
 			fmt.Println("Error:", err)
 			return
 		}
-		// tambah ke blok baru
-		prev := c.Blocks[len(c.Blocks)-1]
-		b := block.New(len(c.Blocks), prev.Hash, "", chain.DefaultDifficulty)
-		b.Transactions = []tx.Transaction{t}
-		b.Signer = kp.Public
-		b.Mine()
-		sig, err := crypto.Sign(kp.Private, b.Hash)
+		if err := m.Add(t, st); err != nil {
+			fmt.Println("Error:", err)
+			return
+		}
+		if err := saveMempool(m); err != nil {
+			fmt.Println("Error:", err)
+			return
+		}
+		fmt.Printf("Tx added to mempool (nonce %d). Run 'docufank mine' to include it.\n", t.Nonce)
+
+	case "mempool":
+		m := loadMempool()
+		if len(m.Txs) == 0 {
+			fmt.Println("Mempool empty")
+			return
+		}
+		for _, t := range m.Sorted() {
+			fmt.Printf("from=%s to=%s amount=%d nonce=%d\n", t.From, t.To, t.Amount, t.Nonce)
+		}
+
+	case "mine":
+		c := loadChain()
+		st := buildState(c)
+		m := loadMempool()
+		difficulty := chain.DefaultDifficulty
+		if len(os.Args) > 2 {
+			n, err := strconv.Atoi(os.Args[2])
+			if err == nil && n >= 0 {
+				difficulty = n
+			}
+		}
+		b, err := c.MineFromMempool(m, st, difficulty)
 		if err != nil {
 			fmt.Println("Error:", err)
 			return
 		}
-		b.Signature = sig
-		c.Blocks = append(c.Blocks, b)
 		if err := storage.Save(chainFile, c); err != nil {
 			fmt.Println("Error:", err)
 			return
 		}
-		fmt.Printf("Tx recorded at block #%d\n", b.Index)
+		if err := saveMempool(m); err != nil {
+			fmt.Println("Error:", err)
+			return
+		}
+		fmt.Printf("Mined block #%d with %d txs (difficulty %d, nonce %d)\n", b.Index, len(b.Transactions), b.Difficulty, b.Nonce)
 
 	default:
 		c := loadChain()
