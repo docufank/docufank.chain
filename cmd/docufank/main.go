@@ -7,39 +7,19 @@ import (
 	"strconv"
 
 	"github.com/docufank/docufank.chain/internal/chain"
-	"github.com/docufank/docufank.chain/internal/crypto"
 	"github.com/docufank/docufank.chain/internal/doc"
 	"github.com/docufank/docufank.chain/internal/mempool"
 	"github.com/docufank/docufank.chain/internal/state"
 	"github.com/docufank/docufank.chain/internal/storage"
 	"github.com/docufank/docufank.chain/internal/tx"
+	"github.com/docufank/docufank.chain/internal/wallet"
 )
 
 const (
 	chainFile   = "chain.json"
-	keyFile     = "keypair.json"
+	walletFile  = "wallet.json"
 	mempoolFile = "mempool.json"
 )
-
-func loadKey() (crypto.KeyPair, error) {
-	data, err := os.ReadFile(keyFile)
-	if err != nil {
-		return crypto.KeyPair{}, err
-	}
-	var kp crypto.KeyPair
-	if err := json.Unmarshal(data, &kp); err != nil {
-		return crypto.KeyPair{}, err
-	}
-	return kp, nil
-}
-
-func saveKey(kp crypto.KeyPair) error {
-	data, err := json.MarshalIndent(kp, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(keyFile, data, 0600)
-}
 
 func loadChain() *chain.Chain {
 	c, err := storage.Load(chainFile)
@@ -69,6 +49,14 @@ func saveMempool(m *mempool.Mempool) error {
 	return os.WriteFile(mempoolFile, data, 0644)
 }
 
+func loadWallet() (*wallet.Wallet, error) {
+	w, err := wallet.Load(walletFile)
+	if err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
 func buildState(c *chain.Chain) *state.State {
 	st := state.New()
 	st.ApplyGenesis(c.Alloc)
@@ -82,39 +70,13 @@ func buildState(c *chain.Chain) *state.State {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Println("Usage: docufank <keygen|add|verify|list|balance|state|tx|mempool|mine> [args]")
+		fmt.Println("Usage: docufank <wallet|add|verify|list|balance|state|tx|mempool|mine|fund> [args]")
 		return
 	}
 
 	switch os.Args[1] {
-	case "keygen":
-		kp, err := crypto.GenerateKeyPair()
-		if err != nil {
-			fmt.Println("Error:", err)
-			return
-		}
-		if err := saveKey(kp); err != nil {
-			fmt.Println("Error:", err)
-			return
-		}
-		fmt.Printf("Keypair saved to %s\n", keyFile)
-		fmt.Printf("Public: %s\n", kp.Public)
-
-	case "balance":
-		if len(os.Args) < 3 {
-			fmt.Println("Usage: docufank balance <address>")
-			return
-		}
-		c := loadChain()
-		st := buildState(c)
-		fmt.Printf("Balance of %s: %d\n", os.Args[2], st.Balance(os.Args[2]))
-
-	case "state":
-		c := loadChain()
-		st := buildState(c)
-		for addr, acc := range st.Accounts {
-			fmt.Printf("%s balance=%d nonce=%d\n", addr, acc.Balance, acc.Nonce)
-		}
+	case "wallet":
+		handleWallet(os.Args[2:])
 
 	case "fund":
 		if len(os.Args) < 4 {
@@ -137,36 +99,60 @@ func main() {
 		}
 		fmt.Printf("Funded %s with %d (total %d)\n", os.Args[2], amount, c.Alloc[os.Args[2]])
 
-	case "tx":
-		if len(os.Args) < 4 {
-			fmt.Println("Usage: docufank tx <to> <amount>")
+	case "balance":
+		if len(os.Args) < 3 {
+			fmt.Println("Usage: docufank balance <address>")
 			return
 		}
-		amount, err := strconv.ParseInt(os.Args[3], 10, 64)
+		c := loadChain()
+		st := buildState(c)
+		fmt.Printf("Balance of %s: %d\n", os.Args[2], st.Balance(os.Args[2]))
+
+	case "state":
+		c := loadChain()
+		st := buildState(c)
+		for addr, acc := range st.Accounts {
+			fmt.Printf("%s balance=%d nonce=%d\n", addr, acc.Balance, acc.Nonce)
+		}
+
+	case "tx":
+		if len(os.Args) < 5 {
+			fmt.Println("Usage: docufank tx <from-address> <to-address> <amount>")
+			return
+		}
+		fromAddr := os.Args[2]
+		toAddr := os.Args[3]
+		amount, err := strconv.ParseInt(os.Args[4], 10, 64)
 		if err != nil || amount <= 0 {
 			fmt.Println("Error: invalid amount")
 			return
 		}
-		kp, err := loadKey()
+		w, err := loadWallet()
 		if err != nil {
-			fmt.Println("Error: keypair not found. Run 'docufank keygen' first.")
+			fmt.Println("Error: wallet not found. Run 'docufank wallet new' first.")
+			return
+		}
+		acc, ok := w.ByAddress(fromAddr)
+		if !ok {
+			fmt.Println("Error: from address not in wallet")
 			return
 		}
 		c := loadChain()
 		st := buildState(c)
 		m := loadMempool()
 		t := tx.Transaction{
-			From:   kp.Public,
-			To:     os.Args[2],
-			Amount: amount,
-			Nonce:  st.Nonce(kp.Public),
+			From:       acc.Address,
+			FromPublic: acc.Public,
+			To:         toAddr,
+			Amount:     amount,
+			Nonce:      st.Nonce(acc.Address),
 		}
 		for _, p := range m.Txs {
-			if p.From == kp.Public {
+			if p.From == acc.Address {
 				t.Nonce++
 			}
 		}
-		if err := t.Sign(kp.Private); err != nil {
+		if err := t.Sign(acc.Private); err != nil {
 			fmt.Println("Error:", err)
 			return
 		}
@@ -253,12 +239,14 @@ func main() {
 				}
 			}
 			if sign {
-				kp, err := loadKey()
+				w, err := loadWallet()
 				if err != nil {
-					fmt.Println("Error: keypair not found. Run 'docufank keygen' first.")
+					fmt.Println("Error: wallet not found. Run 'docufank wallet new' first.")
 					return
 				}
-				b, err := c.AddSigned(h, kp.Private, difficulty)
+				// pakai akun pertama
+				acc := w.Accounts[0]
+				b, err := c.AddSigned(h, acc.Private, difficulty)
 				if err != nil {
 					fmt.Println("Error:", err)
 					return
@@ -268,7 +256,7 @@ func main() {
 					return
 				}
 				fmt.Printf("Recorded doc hash %s at block #%d (difficulty %d, nonce %d)\n", h, b.Index, b.Difficulty, b.Nonce)
-				fmt.Printf("Signed by %s\n", b.Signer)
+				fmt.Printf("Signed by %s (%s)\n", b.Signer, acc.Address)
 			} else {
 				b := c.AddDifficulty(h, difficulty)
 				if err := storage.Save(chainFile, c); err != nil {
@@ -315,5 +303,73 @@ func main() {
 		default:
 			fmt.Println("Unknown command")
 		}
+	}
+}
+
+func handleWallet(args []string) {
+	if len(args) < 1 {
+		fmt.Println("Usage: docufank wallet <new|list|import|export|show> [args]")
+		return
+	}
+	w, err := wallet.Load(walletFile)
+	if err != nil {
+		w = wallet.New()
+	}
+	switch args[0] {
+	case "new":
+		label := ""
+		if len(args) > 1 {
+			label = args[1]
+		}
+		acc, err := w.NewAccount(label)
+		if err != nil {
+			fmt.Println("Error:", err)
+			return
+		}
+		if err := wallet.Save(walletFile, w); err != nil {
+			fmt.Println("Error:", err)
+			return
+		}
+		fmt.Printf("Address: %s\n", acc.Address)
+		fmt.Printf("Public:  %s\n", acc.Public)
+	case "list":
+		for _, a := range w.Accounts {
+			fmt.Printf("%s label=%q public=%s\n", a.Address, a.Label, a.Public)
+		}
+	case "show":
+		if len(args) < 2 {
+			fmt.Println("Usage: docufank wallet show <address>")
+			return
+		}
+		acc, ok := w.ByAddress(args[1])
+		if !ok {
+			fmt.Println("Address not found")
+			return
+		}
+		fmt.Printf("Address: %s\nLabel: %s\nPublic: %s\n", acc.Address, acc.Label, acc.Public)
+	case "import":
+		if len(args) < 3 {
+			fmt.Println("Usage: docufank wallet import <label> <private-hex>")
+			return
+		}
+		acc, err := w.Import(args[1], args[2])
+		if err != nil {
+			fmt.Println("Error:", err)
+			return
+		}
+		if err := wallet.Save(walletFile, w); err != nil {
+			fmt.Println("Error:", err)
+			return
+		}
+		fmt.Printf("Imported: %s\n", acc.Address)
+	case "export":
+		data, err := json.MarshalIndent(w, "", "  ")
+		if err != nil {
+			fmt.Println("Error:", err)
+			return
+		}
+		fmt.Println(string(data))
+	default:
+		fmt.Println("Unknown wallet command")
 	}
 }

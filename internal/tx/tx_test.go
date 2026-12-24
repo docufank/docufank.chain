@@ -8,30 +8,30 @@ import (
 
 func TestSignAndVerify(t *testing.T) {
 	kp, _ := crypto.GenerateKeyPair()
-	tx := Transaction{From: kp.Public, To: "bob", Amount: 10, Nonce: 0}
-	if err := tx.Sign(kp.Private); err != nil {
+	tr := Transaction{From: "df1abc", FromPublic: kp.Public, To: "df1def", Amount: 10, Nonce: 0}
+	if err := tr.Sign(kp.Private); err != nil {
 		t.Fatalf("sign: %v", err)
 	}
-	if !tx.Verify() {
+	if !tr.Verify() {
 		t.Fatal("verify should succeed")
 	}
 }
 
 func TestVerifyFailsForTamperedAmount(t *testing.T) {
 	kp, _ := crypto.GenerateKeyPair()
-	tx := Transaction{From: kp.Public, To: "bob", Amount: 10, Nonce: 0}
-	tx.Sign(kp.Private)
-	tx.Amount = 20
-	if tx.Verify() {
+	tr := Transaction{From: "df1abc", FromPublic: kp.Public, To: "df1def", Amount: 10, Nonce: 0}
+	tr.Sign(kp.Private)
+	tr.Amount = 20
+	if tr.Verify() {
 		t.Fatal("verify should fail after tampering amount")
 	}
 }
 
 func TestVerifyFailsForInvalidFields(t *testing.T) {
 	kp, _ := crypto.GenerateKeyPair()
-	tx := Transaction{From: kp.Public, To: "bob", Amount: 0, Nonce: 0}
-	tx.Sign(kp.Private)
-	if tx.Verify() {
+	tr := Transaction{From: "df1abc", FromPublic: kp.Public, To: "df1def", Amount: 0, Nonce: 0}
+	tr.Sign(kp.Private)
+	if tr.Verify() {
 		t.Fatal("verify should fail for amount 0")
 	}
 }
