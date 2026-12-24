@@ -10,6 +10,7 @@ import (
 	"github.com/docufank/docufank.chain/internal/chain"
 	"github.com/docufank/docufank.chain/internal/doc"
 	"github.com/docufank/docufank.chain/internal/mempool"
+	"github.com/docufank/docufank.chain/internal/p2p"
 	"github.com/docufank/docufank.chain/internal/rpc"
 	"github.com/docufank/docufank.chain/internal/state"
 	"github.com/docufank/docufank.chain/internal/storage"
@@ -170,23 +171,32 @@ func main() {
 
 	case "serve":
 		port := "8332"
+		p2pPort := "18333"
 		if len(os.Args) > 2 {
 			port = os.Args[2]
 		}
+		if len(os.Args) > 3 {
+			p2pPort = os.Args[3]
+		}
 		c := loadChain()
 		m := loadMempool()
+		node := p2p.NewNode(c, m, chainFile, mempoolFile)
 		srv := &rpc.Server{
 			Chain:       c,
 			Mempool:     m,
 			ChainFile:   chainFile,
 			MempoolFile: mempoolFile,
+			Node:        node,
 		}
-		addr := ":" + port
-		fmt.Printf("docufank RPC listening on %s\n", addr)
-		if err := http.ListenAndServe(addr, srv.Handler()); err != nil {
+		go func() {
+			if err := node.Listen(":" + p2pPort); err != nil {
+				fmt.Println("P2P listen error:", err)
+			}
+		}()
+		fmt.Printf("docufank RPC listening on :%s, P2P on :%s\n", port, p2pPort)
+		if err := http.ListenAndServe(":"+port, srv.Handler()); err != nil {
 			fmt.Println("Error:", err)
 		}
-
 	case "mempool":
 		m := loadMempool()
 		if len(m.Txs) == 0 {

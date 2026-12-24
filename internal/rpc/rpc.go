@@ -8,6 +8,7 @@ import (
 
 	"github.com/docufank/docufank.chain/internal/chain"
 	"github.com/docufank/docufank.chain/internal/mempool"
+	"github.com/docufank/docufank.chain/internal/p2p"
 	"github.com/docufank/docufank.chain/internal/state"
 	"github.com/docufank/docufank.chain/internal/storage"
 	"github.com/docufank/docufank.chain/internal/tx"
@@ -18,6 +19,7 @@ type Server struct {
 	Mempool     *mempool.Mempool
 	ChainFile   string
 	MempoolFile string
+	Node        *p2p.Node
 }
 
 type request struct {
@@ -131,6 +133,9 @@ func (s *Server) dispatch(method string, params json.RawMessage) (interface{}, e
 		if err := s.save(); err != nil {
 			return nil, err
 		}
+		if s.Node != nil {
+			s.Node.BroadcastTx(t)
+		}
 		return t.Hash(), nil
 	case "getblocktemplate":
 		txs := s.Mempool.Sorted()
@@ -141,6 +146,25 @@ func (s *Server) dispatch(method string, params json.RawMessage) (interface{}, e
 			"difficulty":   chain.DefaultDifficulty,
 			"transactions": txs,
 		}, nil
+	case "addnode":
+		var p struct {
+			Addr string `json:"addr"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, fmt.Errorf("invalid params")
+		}
+		if s.Node == nil {
+			return nil, fmt.Errorf("p2p not enabled")
+		}
+		if err := s.Node.Connect(p.Addr); err != nil {
+			return nil, err
+		}
+		return "connected", nil
+	case "getpeerinfo":
+		if s.Node == nil {
+			return map[string]interface{}{"peers": 0}, nil
+		}
+		return map[string]interface{}{"peers": s.Node.Peers()}, nil
 	case "submitblock":
 		var p struct {
 			Transactions []tx.Transaction `json:"transactions"`
