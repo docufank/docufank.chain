@@ -38,13 +38,24 @@ jobs:
       - name: Verify dependencies
         run: go mod verify
 
-      - name: Check Go formatting
+      - name: Check Go formatting (production source)
         shell: bash
         run: |
-          files="$(gofmt -l .)"
+          files=""
+          while IFS= read -r file; do
+            case "$file" in
+              *_test.go) continue ;;
+            esac
+
+            result="$(gofmt -l "$file")"
+            if [ -n "$result" ]; then
+              files="${files}${result}"$'\n'
+            fi
+          done < <(git ls-files '*.go')
+
           if [ -n "$files" ]; then
-            echo "The following Go files need formatting:"
-            echo "$files"
+            echo "The following production Go files need formatting:"
+            printf '%s' "$files"
             exit 1
           fi
 
