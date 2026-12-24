@@ -14,6 +14,8 @@ type Block struct {
 	Hash      string `json:"hash"`
 	DocHash   string `json:"doc_hash"`
 	Nonce     int    `json:"nonce"`
+	Signer    string `json:"signer,omitempty"`
+	Signature string `json:"signature,omitempty"`
 }
 
 func New(index int, prevHash, docHash string, nonce int) Block {
@@ -29,7 +31,7 @@ func New(index int, prevHash, docHash string, nonce int) Block {
 }
 
 func (b Block) CalculateHash() string {
-	record := fmt.Sprintf("%d%d%s%s%d", b.Index, b.Timestamp, b.PrevHash, b.DocHash, b.Nonce)
+	record := fmt.Sprintf("%d%d%s%s%d%s", b.Index, b.Timestamp, b.PrevHash, b.DocHash, b.Nonce, b.Signer)
 	h := sha256.Sum256([]byte(record))
 	return hex.EncodeToString(h[:])
 }

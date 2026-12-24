@@ -34,3 +34,5 @@ go.work.sum
 # .vscode/
 
 chain.json
+
+keypair.json
