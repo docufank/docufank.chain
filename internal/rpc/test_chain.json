@@ -1,0 +1,16 @@
+{
+  "blocks": [
+    {
+      "index": 0,
+      "timestamp": 1798100265,
+      "prev_hash": "0",
+      "hash": "0064ff231dc36c3b4134645707754b8feb9c17a93b940f8254c5ddf62ee96122",
+      "doc_hash": "genesis",
+      "nonce": 78,
+      "difficulty": 2
+    }
+  ],
+  "alloc": {
+    "df1alice": 1000
+  }
+}

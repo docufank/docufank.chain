@@ -3,12 +3,14 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"strconv"
 
 	"github.com/docufank/docufank.chain/internal/chain"
 	"github.com/docufank/docufank.chain/internal/doc"
 	"github.com/docufank/docufank.chain/internal/mempool"
+	"github.com/docufank/docufank.chain/internal/rpc"
 	"github.com/docufank/docufank.chain/internal/state"
 	"github.com/docufank/docufank.chain/internal/storage"
 	"github.com/docufank/docufank.chain/internal/tx"
@@ -165,6 +167,25 @@ func main() {
 			return
 		}
 		fmt.Printf("Tx added to mempool (nonce %d). Run 'docufank mine' to include it.\n", t.Nonce)
+
+	case "serve":
+		port := "8332"
+		if len(os.Args) > 2 {
+			port = os.Args[2]
+		}
+		c := loadChain()
+		m := loadMempool()
+		srv := &rpc.Server{
+			Chain:       c,
+			Mempool:     m,
+			ChainFile:   chainFile,
+			MempoolFile: mempoolFile,
+		}
+		addr := ":" + port
+		fmt.Printf("docufank RPC listening on %s\n", addr)
+		if err := http.ListenAndServe(addr, srv.Handler()); err != nil {
+			fmt.Println("Error:", err)
+		}
 
 	case "mempool":
 		m := loadMempool()
