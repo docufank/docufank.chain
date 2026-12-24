@@ -5,6 +5,8 @@ import (
 
 	"github.com/docufank/docufank.chain/internal/block"
 	"github.com/docufank/docufank.chain/internal/crypto"
+	"github.com/docufank/docufank.chain/internal/state"
+	"github.com/docufank/docufank.chain/internal/tx"
 )
 
 const DefaultDifficulty = 2
@@ -47,7 +49,19 @@ func (c *Chain) AddSigned(docHash, privateKeyHex string, difficulty int) (block.
 	return b, nil
 }
 
+func (c *Chain) AddBlockWithTx(txs []tx.Transaction, signer, signature string, difficulty int) block.Block {
+	prev := c.Blocks[len(c.Blocks)-1]
+	b := block.New(len(c.Blocks), prev.Hash, "", difficulty)
+	b.Transactions = txs
+	b.Signer = signer
+	b.Mine()
+	b.Signature = signature
+	c.Blocks = append(c.Blocks, b)
+	return b
+}
+
 func (c *Chain) Validate() error {
+	st := state.New()
 	for i := 1; i < len(c.Blocks); i++ {
 		cur := c.Blocks[i]
 		prev := c.Blocks[i-1]
@@ -67,6 +81,15 @@ func (c *Chain) Validate() error {
 		if cur.Signer != "" {
 			if !crypto.Verify(cur.Signer, cur.Hash, cur.Signature) {
 				return fmt.Errorf("invalid signature at index %d", cur.Index)
+			}
+		}
+		// validasi transaksi
+		for _, t := range cur.Transactions {
+			if !t.Verify() {
+				return fmt.Errorf("invalid tx signature at block %d", cur.Index)
+			}
+			if err := st.ApplyTx(t.From, t.To, t.Amount, t.Nonce); err != nil {
+				return fmt.Errorf("tx validation failed at block %d: %v", cur.Index, err)
 			}
 		}
 	}

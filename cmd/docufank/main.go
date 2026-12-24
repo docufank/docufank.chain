@@ -6,10 +6,13 @@ import (
 	"os"
 	"strconv"
 
+	"github.com/docufank/docufank.chain/internal/block"
 	"github.com/docufank/docufank.chain/internal/chain"
 	"github.com/docufank/docufank.chain/internal/crypto"
 	"github.com/docufank/docufank.chain/internal/doc"
+	"github.com/docufank/docufank.chain/internal/state"
 	"github.com/docufank/docufank.chain/internal/storage"
+	"github.com/docufank/docufank.chain/internal/tx"
 )
 
 const (
@@ -37,9 +40,27 @@ func saveKey(kp crypto.KeyPair) error {
 	return os.WriteFile(keyFile, data, 0600)
 }
 
+func loadChain() *chain.Chain {
+	c, err := storage.Load(chainFile)
+	if err != nil {
+		return chain.New()
+	}
+	return c
+}
+
+func buildState(c *chain.Chain) *state.State {
+	st := state.New()
+	for i := 1; i < len(c.Blocks); i++ {
+		for _, t := range c.Blocks[i].Transactions {
+			st.ApplyTx(t.From, t.To, t.Amount, t.Nonce)
+		}
+	}
+	return st
+}
+
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Println("Usage: docufank <keygen|add|verify|list> [file]")
+		fmt.Println("Usage: docufank <keygen|add|verify|list|balance|tx|state> [args]")
 		return
 	}
 
@@ -57,12 +78,71 @@ func main() {
 		fmt.Printf("Keypair saved to %s\n", keyFile)
 		fmt.Printf("Public: %s\n", kp.Public)
 
-	default:
-		c, err := storage.Load(chainFile)
-		if err != nil {
-			c = chain.New()
+	case "balance":
+		if len(os.Args) < 3 {
+			fmt.Println("Usage: docufank balance <address>")
+			return
+		}
+		c := loadChain()
+		st := buildState(c)
+		fmt.Printf("Balance of %s: %d\n", os.Args[2], st.Balance(os.Args[2]))
+
+	case "state":
+		c := loadChain()
+		st := buildState(c)
+		for addr, acc := range st.Accounts {
+			fmt.Printf("%s balance=%d nonce=%d\n", addr, acc.Balance, acc.Nonce)
 		}
 
+	case "tx":
+		// docufank tx <to> <amount>
+		if len(os.Args) < 4 {
+			fmt.Println("Usage: docufank tx <to> <amount>")
+			return
+		}
+		amount, err := strconv.ParseInt(os.Args[3], 10, 64)
+		if err != nil || amount <= 0 {
+			fmt.Println("Error: invalid amount")
+			return
+		}
+		kp, err := loadKey()
+		if err != nil {
+			fmt.Println("Error: keypair not found. Run 'docufank keygen' first.")
+			return
+		}
+		c := loadChain()
+		st := buildState(c)
+		t := tx.Transaction{
+			From:   kp.Public,
+			To:     os.Args[2],
+			Amount: amount,
+			Nonce:  st.Nonce(kp.Public),
+		}
+		if err := t.Sign(kp.Private); err != nil {
+			fmt.Println("Error:", err)
+			return
+		}
+		// tambah ke blok baru
+		prev := c.Blocks[len(c.Blocks)-1]
+		b := block.New(len(c.Blocks), prev.Hash, "", chain.DefaultDifficulty)
+		b.Transactions = []tx.Transaction{t}
+		b.Signer = kp.Public
+		b.Mine()
+		sig, err := crypto.Sign(kp.Private, b.Hash)
+		if err != nil {
+			fmt.Println("Error:", err)
+			return
+		}
+		b.Signature = sig
+		c.Blocks = append(c.Blocks, b)
+		if err := storage.Save(chainFile, c); err != nil {
+			fmt.Println("Error:", err)
+			return
+		}
+		fmt.Printf("Tx recorded at block #%d\n", b.Index)
+
+	default:
+		c := loadChain()
 		switch os.Args[1] {
 		case "add":
 			if len(os.Args) < 3 {
@@ -86,20 +166,17 @@ func main() {
 					i++
 				}
 			}
-
 			h, err := doc.HashFile(docPath)
 			if err != nil {
 				fmt.Println("Error:", err)
 				return
 			}
-
 			for _, b := range c.Blocks {
 				if b.DocHash == h {
 					fmt.Printf("Document already recorded at block #%d\n", b.Index)
 					return
 				}
 			}
-
 			if sign {
 				kp, err := loadKey()
 				if err != nil {
@@ -152,7 +229,7 @@ func main() {
 
 		case "list":
 			for _, b := range c.Blocks {
-				fmt.Printf("#%d %s %s (diff %d, nonce %d)\n", b.Index, b.Hash, b.DocHash, b.Difficulty, b.Nonce)
+				fmt.Printf("#%d %s %s (diff %d, nonce %d, txs %d)\n", b.Index, b.Hash, b.DocHash, b.Difficulty, b.Nonce, len(b.Transactions))
 			}
 			if err := c.Validate(); err != nil {
 				fmt.Println("Chain invalid:", err)
