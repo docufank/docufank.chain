@@ -3,21 +3,28 @@ package monetary
 import "fmt"
 
 const (
-	// MaximumSupply adalah batas maksimum seluruh DOCU yang boleh diterbitkan.
-	MaximumSupply int64 = 21_000_000
+	// Satuan terkecil DOCU.
+	DufPerDOCU int64 = 100_000_000
 
-	// InitialBlockReward adalah reward awal untuk miner.
-	InitialBlockReward int64 = 50
+	// Batas maksimum penerbitan.
+	MaximumSupply int64 = 21_000_000 * DufPerDOCU
 
-	// HalvingInterval adalah jumlah block untuk setiap periode halving.
+	// Alokasi genesis, termasuk dalam maximum supply.
+	GenesisAllocation int64 = 7_000_000 * DufPerDOCU
+
+	// Batas penerbitan dari mining.
+	MiningAllocation int64 = MaximumSupply - GenesisAllocation
+
+	// Reward awal mining: 33,33333333 DOCU.
+	InitialBlockReward int64 = 3_333_333_333
+
+	// Halving setiap 210.000 blok.
 	HalvingInterval = 210_000
 )
 
-// Subsidy menghitung reward mining berdasarkan tinggi block.
-//
-// Genesis block (height 0) tidak mendapatkan reward.
-// Reward dibagi dua setiap 210.000 block.
-// Karena satuan terkecil adalah 1 DOCU, pembagian menggunakan integer.
+// Subsidy menghitung reward berdasarkan tinggi blok.
+// Semua nilai menggunakan satuan duf.
+// Genesis block tidak mendapatkan mining reward.
 func Subsidy(height int) (int64, error) {
 	if height < 0 {
 		return 0, fmt.Errorf("block height cannot be negative")
@@ -41,10 +48,8 @@ func Subsidy(height int) (int64, error) {
 	return reward, nil
 }
 
-// ValidateIssuance memastikan penerbitan DOCU tidak melampaui maximum supply.
-//
-// totalIssued adalah jumlah DOCU yang sudah diterbitkan.
-// amount adalah jumlah DOCU yang akan diterbitkan.
+// ValidateIssuance memeriksa total penerbitan terhadap maximum supply.
+// totalIssued harus mencakup genesis dan seluruh mining.
 func ValidateIssuance(totalIssued, amount int64) error {
 	if totalIssued < 0 {
 		return fmt.Errorf("total issued cannot be negative")
@@ -65,11 +70,38 @@ func ValidateIssuance(totalIssued, amount int64) error {
 	return nil
 }
 
-// RemainingSupply menghitung jumlah DOCU yang masih dapat diterbitkan.
+// ValidateMiningIssuance membatasi penerbitan mining
+// maksimal sebesar MiningAllocation.
+func ValidateMiningIssuance(totalMiningIssued, amount int64) error {
+	if totalMiningIssued < 0 || totalMiningIssued > MiningAllocation {
+		return fmt.Errorf("invalid total mining issuance")
+	}
+
+	if amount < 0 {
+		return fmt.Errorf("mining issuance cannot be negative")
+	}
+
+	if amount > MiningAllocation-totalMiningIssued {
+		return fmt.Errorf("maximum mining allocation exceeded")
+	}
+
+	return nil
+}
+
+// RemainingSupply menghitung supply yang belum diterbitkan.
 func RemainingSupply(totalIssued int64) (int64, error) {
 	if totalIssued < 0 || totalIssued > MaximumSupply {
 		return 0, fmt.Errorf("invalid total issued amount")
 	}
 
 	return MaximumSupply - totalIssued, nil
+}
+
+// RemainingMiningSupply menghitung sisa alokasi mining.
+func RemainingMiningSupply(totalMiningIssued int64) (int64, error) {
+	if totalMiningIssued < 0 || totalMiningIssued > MiningAllocation {
+		return 0, fmt.Errorf("invalid total mining issuance")
+	}
+
+	return MiningAllocation - totalMiningIssued, nil
 }
