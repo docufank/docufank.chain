@@ -1,4 +1,4 @@
-﻿// Package healthsecurity provides privacy-preserving security signal analysis
+// Package healthsecurity provides privacy-preserving security signal analysis
 // for healthcare environments. It accepts operational metadata only; callers
 // must never submit patient records, medical payloads, credentials, or direct
 // personal identifiers to this package.
@@ -46,15 +46,15 @@ const (
 // Do not place patient identifiers, names, emails, record contents, tokens,
 // IP addresses, device serial numbers, or other direct identifiers here.
 type Event struct {
-	TenantRef       string      \`json:"tenant_ref"\`
-	ActorRef        string      \`json:"actor_ref"\`
-	ResourceClass   string      \`json:"resource_class"\`
-	Action          Action      \`json:"action"\`
-	Outcome         Outcome     \`json:"outcome"\`
-	SourceTrust     SourceTrust \`json:"source_trust"\`
-	MFAUsed         bool        \`json:"mfa_used"\`
-	RecordsAffected int         \`json:"records_affected"\`
-	OccurredAt      time.Time   \`json:"occurred_at"\`
+	TenantRef       string      `json:"tenant_ref"`
+	ActorRef        string      `json:"actor_ref"`
+	ResourceClass   string      `json:"resource_class"`
+	Action          Action      `json:"action"`
+	Outcome         Outcome     `json:"outcome"`
+	SourceTrust     SourceTrust `json:"source_trust"`
+	MFAUsed         bool        `json:"mfa_used"`
+	RecordsAffected int         `json:"records_affected"`
+	OccurredAt      time.Time   `json:"occurred_at"`
 }
 
 type Severity string
@@ -75,13 +75,13 @@ const (
 )
 
 type Assessment struct {
-	RiskScore    int      \`json:"risk_score"\`
-	Severity     Severity \`json:"severity"\`
-	ReasonCodes  []string \`json:"reason_codes"\`
-	ReviewNeeded bool     \`json:"review_needed"\`
+	RiskScore    int      `json:"risk_score"`
+	Severity     Severity `json:"severity"`
+	ReasonCodes  []string `json:"reason_codes"`
+	ReviewNeeded bool     `json:"review_needed"`
 	// Automated clinical or account actions are deliberately out of scope.
-	RecommendedAction string    \`json:"recommended_action"\`
-	AssessedAt        time.Time \`json:"assessed_at"\`
+	RecommendedAction string    `json:"recommended_action"`
+	AssessedAt        time.Time `json:"assessed_at"`
 }
 
 type Config struct {
