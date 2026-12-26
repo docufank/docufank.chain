@@ -1,7 +1,7 @@
 package zkproof
 
 import (
-	"errors"
+	"math/big"
 	"testing"
 )
 
@@ -22,7 +22,7 @@ func TestProveAndVerify(t *testing.T) {
 func TestVerifyRejectsTamperedResponse(t *testing.T) {
 	kp, _ := NewKeyPair()
 	proof, _ := Prove(kp)
-	proof.Response.Add(proof.Response, bigOne())
+	proof.Response = new(big.Int).Add(proof.Response, big.NewInt(1))
 	if err := Verify(proof, kp.PublicX, kp.PublicY); err == nil {
 		t.Fatal("expected error")
 	}
@@ -36,5 +36,3 @@ func TestVerifyRejectsWrongKey(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
-
-func bigOne() *bigInt { return bigNew(1) }

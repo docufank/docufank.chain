@@ -74,20 +74,22 @@ func (d *Detector) Observe(value float64) Result {
 		d.initialized = true
 		return Result{Value: value, EWMA: value, StdDev: 0, ZScore: 0, Anomaly: false, Samples: 1}
 	}
+	prevStd := math.Sqrt(d.ewmaVar)
+	z := 0.0
+	if prevStd > 0 {
+		z = math.Abs(value-d.ewma) / prevStd
+	} else if value != d.ewma {
+		z = math.Inf(1)
+	}
+	anomaly := d.count >= d.minSamples && z >= d.zThreshold
 	diff := value - d.ewma
 	d.ewma += d.alpha * diff
 	d.ewmaVar = (1 - d.alpha) * (d.ewmaVar + d.alpha*diff*diff)
 	d.count++
-	std := math.Sqrt(d.ewmaVar)
-	z := 0.0
-	if std > 0 {
-		z = math.Abs(value-d.ewma) / std
-	}
-	anomaly := d.count >= d.minSamples && z >= d.zThreshold
 	return Result{
 		Value:   value,
 		EWMA:    d.ewma,
-		StdDev:  std,
+		StdDev:  math.Sqrt(d.ewmaVar),
 		ZScore:  z,
 		Anomaly: anomaly,
 		Samples: d.count,
