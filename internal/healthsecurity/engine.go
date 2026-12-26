@@ -89,6 +89,7 @@ type Config struct {
 	BulkExportThreshold int
 	DeniedAttemptLimit  int
 	MaxActors           int
+	MaxEventsPerActor   int
 	MaxEventAge         time.Duration
 }
 
@@ -104,6 +105,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.MaxActors <= 0 {
 		c.MaxActors = 10000
+	}
+	if c.MaxEventsPerActor <= 0 {
+		c.MaxEventsPerActor = 256
 	}
 	if c.MaxEventAge <= 0 {
 		c.MaxEventAge = 5 * time.Minute
@@ -176,6 +180,9 @@ func (e *Engine) Analyze(event Event) (Assessment, error) {
 		}
 	}
 	recent = append(recent, event)
+	if excess := len(recent) - e.config.MaxEventsPerActor; excess > 0 {
+		recent = recent[excess:]
+	}
 	activity.events = recent
 	activity.lastSeen = now
 	e.actors[key] = activity
