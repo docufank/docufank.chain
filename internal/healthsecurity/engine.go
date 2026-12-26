@@ -1,4 +1,4 @@
-// Package healthsecurity provides privacy-preserving security signal analysis
+﻿// Package healthsecurity provides privacy-preserving security signal analysis
 // for healthcare environments. It accepts operational metadata only; callers
 // must never submit patient records, medical payloads, credentials, or direct
 // personal identifiers to this package.
