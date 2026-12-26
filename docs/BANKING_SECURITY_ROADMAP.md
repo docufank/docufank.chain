@@ -283,3 +283,59 @@ Do not label existing MIT-licensed code as Apache-2.0 without completing this re
 7. Start any payment-network adapter only after the relevant official specifications and authorization path are confirmed.
 
 **Current state:** This document is a proposed roadmap. The phases above are future work unless a specific implementation, test, audit, integration, or approval is separately evidenced.
+
+
+## 11. Health & Medical Security track
+
+This track is independently deployable and does not require DOCU, mining, or blockchain consensus.
+
+### Phase H1 — Privacy-preserving security signal engine
+
+**Initial implementation:** `internal/healthsecurity` provides an in-memory, bounded, deterministic risk assessment engine for metadata-only events.
+
+**Current prototype behavior**
+- Scores large authorized exports, repeated denied access, privileged actions without MFA, and unknown/untrusted source signals.
+- Returns a bounded risk score, severity, reason codes, and a recommendation for authorized security review.
+- Separates event histories by tenant and opaque actor reference.
+- Applies a configurable time window, event-age validation, and actor-capacity limit.
+- Does not persist events, inspect patient data, block access, control devices, or make clinical decisions.
+
+**Acceptance gates before integration**
+- Run unit tests, race detector, fuzzing for validation boundaries, and static analysis in CI.
+- Review memory bounds under sustained high-cardinality event streams; add per-actor event caps and backpressure policy.
+- Define a trusted pseudonymization boundary and ensure direct identifiers never enter telemetry.
+- Add durable audit integration only behind an explicit interface, with redaction, retention, access controls, and failure semantics.
+- Conduct privacy threat modeling and independent security review before handling real health data.
+
+### Phase H2 — Medical-device security telemetry
+
+- Define device identity and enrollment interfaces without collecting unnecessary patient identifiers.
+- Validate signed firmware/software inventory and device configuration attestations where supported by manufacturers.
+- Model device telemetry with strict schemas, size limits, authentication, replay resistance, and bounded ingestion.
+- Detect suspicious configuration changes and unusual communication patterns as alerts only.
+- Never autonomously change therapy settings or interrupt safety-critical operation; require manufacturer-compatible controls, clinical engineering review, and a validated safety case.
+
+### Phase H3 — Health-data protection and interoperability
+
+- Define data classification, purpose limitation, consent/legal-authority checks, retention, deletion, and emergency access.
+- Keep clinical payloads in institution-controlled systems; use encryption in transit and at rest and institution-controlled key management.
+- Design interoperable APIs only after selecting standards and jurisdiction-specific governance requirements.
+- Use synthetic datasets for development and testing; prevent real patient data from entering public issue trackers, CI logs, and sample fixtures.
+
+### Phase H4 — Data-exfiltration detection and incident response
+
+- Detect bulk reads/exports, unusual query patterns, abnormal service identities, and suspicious administrative activity.
+- Provide reason-coded alerts, case evidence references, and institution-approved response playbooks.
+- Support session/token revocation and integration isolation only through explicit institution-owned authorization and audited workflows.
+- Use lawful, authorized threat-intelligence providers for external leak or illicit-market signals; do not scrape or access criminal systems unlawfully.
+- Do not promise complete prevention, universal dark-market visibility, or automatic removal of already copied data.
+
+### Phase H5 — Clinical workflow intelligence and validation
+
+- Begin with non-diagnostic workflow assistance, data-quality checks, and explainable alerts.
+- Require qualified human review and document intended use, limitations, and failure modes.
+- Any diagnostic, treatment recommendation, or safety-critical device-control capability requires a separate clinical validation, risk-management, and regulatory assessment before deployment.
+
+### Health track release gates
+
+No health-security component may be described as clinically validated, a medical device, production-ready, or regulator-approved without evidence for the exact version, intended use, deployment, and jurisdiction. Blockchain anchoring is optional and must never expose patient records, national identifiers, biometrics, or linkable personal metadata.
