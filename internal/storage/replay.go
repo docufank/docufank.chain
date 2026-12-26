@@ -184,3 +184,17 @@ func LoadV2Verified(
 
 	return db, state, nil
 }
+
+// ConsensusDifficultyRuleV2 menerapkan aturan konsensus V2:
+// Genesis memiliki difficulty 0, sedangkan seluruh blok non-genesis
+// wajib menggunakan difficulty 2.
+func ConsensusDifficultyRuleV2(
+	height uint64,
+	_ utxoblock.BlockV2,
+) (uint8, error) {
+	if height == 0 {
+		return 0, errors.New("difficulty rule is not applicable to genesis")
+	}
+
+	return 2, nil
+}

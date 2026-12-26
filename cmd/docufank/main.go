@@ -78,6 +78,11 @@ func main() {
 	}
 
 	switch os.Args[1] {
+	case "init-v2":
+		runV2Init()
+
+	case "balance-v2":
+		runV2Balance(os.Args[2:])
 	case "wallet":
 		handleWallet(os.Args[2:])
 
