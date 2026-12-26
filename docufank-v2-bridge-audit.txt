@@ -1,0 +1,2700 @@
+
+========== internal\utxo\utxo.go ==========
+package utxo
+
+import (
+	"encoding/json"
+	"fmt"
+	"sync"
+
+	"github.com/docufank/docufank.chain/internal/wallet"
+)
+
+// Transaction adalah transaksi UTXO.
+type Transaction struct {
+	Version  uint32     `json:"version"`
+	Coinbase bool       `json:"coinbase,omitempty"`
+	Inputs   []TxInput  `json:"inputs,omitempty"`
+	Outputs  []TxOutput `json:"outputs"`
+}
+
+// UTXOSet menyimpan seluruh output yang belum dibelanjakan.
+type UTXOSet struct {
+	mu      sync.RWMutex
+	entries map[OutPoint]TxOutput
+}
+
+// NewUTXOSet membuat UTXO set kosong.
+func NewUTXOSet() *UTXOSet {
+	return &UTXOSet{
+		entries: make(map[OutPoint]TxOutput),
+	}
+}
+
+// ID menghitung transaction ID menggunakan SHA-256.
+func (t Transaction) ID() (string, error) {
+	data, err := json.Marshal(t)
+	if err != nil {
+		return "", err
+	}
+
+	return hashHex(data), nil
+}
+
+// SignatureHash menghasilkan pesan yang ditandatangani oleh input.
+//
+// Signature mengikat:
+// - versi transaksi
+// - indeks input yang ditandatangani
+// - seluruh previous outpoint
+// - public key input yang sedang ditandatangani
+// - seluruh output transaksi
+//
+// Public key input lain tidak dimasukkan agar proses signing
+// beberapa input tidak membatalkan signature sebelumnya.
+func (t Transaction) SignatureHash(inputIndex int) (string, error) {
+	if inputIndex < 0 || inputIndex >= len(t.Inputs) {
+		return "", fmt.Errorf("input index out of range")
+	}
+
+	type signingData struct {
+		Version           uint32     `json:"version"`
+		InputIndex        int        `json:"input_index"`
+		PreviousOutPoints []OutPoint `json:"previous_outpoints"`
+		PublicKey         string     `json:"public_key"`
+		Outputs           []TxOutput `json:"outputs"`
+	}
+
+	data := signingData{
+		Version:    t.Version,
+		InputIndex: inputIndex,
+		PublicKey:  t.Inputs[inputIndex].PublicKey,
+		Outputs:    t.Outputs,
+	}
+
+	for _, input := range t.Inputs {
+		data.PreviousOutPoints = append(
+			data.PreviousOutPoints,
+			input.PreviousOutPoint,
+		)
+	}
+
+	encoded, err := json.Marshal(data)
+	if err != nil {
+		return "", err
+	}
+
+	return hashHex(encoded), nil
+}
+
+// Add menambahkan satu UTXO.
+func (s *UTXOSet) Add(outpoint OutPoint, output TxOutput) error {
+	if s == nil {
+		return fmt.Errorf("UTXO set is nil")
+	}
+
+	if err := outpoint.Validate(); err != nil {
+		return err
+	}
+
+	if err := output.Validate(); err != nil {
+		return err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.entries == nil {
+		s.entries = make(map[OutPoint]TxOutput)
+	}
+
+	if _, exists := s.entries[outpoint]; exists {
+		return fmt.Errorf("UTXO already exists")
+	}
+
+	s.entries[outpoint] = output
+	return nil
+}
+
+// Get mengambil UTXO berdasarkan outpoint.
+func (s *UTXOSet) Get(outpoint OutPoint) (TxOutput, bool) {
+	if s == nil {
+		return TxOutput{}, false
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	output, ok := s.entries[outpoint]
+	return output, ok
+}
+
+// Len mengembalikan jumlah UTXO.
+func (s *UTXOSet) Len() int {
+	if s == nil {
+		return 0
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	return len(s.entries)
+}
+
+// Snapshot menghasilkan salinan UTXO set.
+func (s *UTXOSet) Snapshot() map[OutPoint]TxOutput {
+	result := make(map[OutPoint]TxOutput)
+
+	if s == nil {
+		return result
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	for outpoint, output := range s.entries {
+		result[outpoint] = output
+	}
+
+	return result
+}
+
+// Spend menghapus satu UTXO.
+// Penghapusan ini bersifat langsung; validasi transaksi dilakukan
+// melalui ApplyTransaction.
+func (s *UTXOSet) Spend(outpoint OutPoint) error {
+	if s == nil {
+		return fmt.Errorf("UTXO set is nil")
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, exists := s.entries[outpoint]; !exists {
+		return fmt.Errorf("UTXO not found or already spent")
+	}
+
+	delete(s.entries, outpoint)
+	return nil
+}
+
+// ApplyTransaction memvalidasi dan menerapkan transaksi secara atomik.
+// Nilai yang dikembalikan adalah transaction fee.
+func (s *UTXOSet) ApplyTransaction(t Transaction) (int64, error) {
+	if s == nil {
+		return 0, fmt.Errorf("UTXO set is nil")
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	next := make(map[OutPoint]TxOutput, len(s.entries))
+
+	for outpoint, output := range s.entries {
+		next[outpoint] = output
+	}
+
+	fee, err := validateAndApply(next, t)
+	if err != nil {
+		return 0, err
+	}
+
+	s.entries = next
+	return fee, nil
+}
+
+// ApplyCoinbase menerapkan coinbase dengan batas reward dari pemanggil.
+// maxReward harus dihitung oleh konsensus: subsidy + transaction fees.
+func (s *UTXOSet) ApplyCoinbase(t Transaction, maxReward int64) error {
+	if s == nil {
+		return fmt.Errorf("UTXO set is nil")
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	next := make(map[OutPoint]TxOutput, len(s.entries))
+
+	for outpoint, output := range s.entries {
+		next[outpoint] = output
+	}
+
+	if err := validateCoinbase(next, t, maxReward); err != nil {
+		return err
+	}
+
+	txid, err := t.ID()
+	if err != nil {
+		return err
+	}
+
+	for index, output := range t.Outputs {
+		outpoint := OutPoint{
+			TxID:  txid,
+			Index: uint32(index),
+		}
+
+		if _, exists := next[outpoint]; exists {
+			return fmt.Errorf("coinbase UTXO already exists")
+		}
+
+		next[outpoint] = output
+	}
+
+	s.entries = next
+	return nil
+}
+
+// Pastikan alamat output konsisten dengan public key.
+func publicKeyMatchesAddress(publicKey, address string) bool {
+	return wallet.IsValidAddress(address) &&
+		wallet.AddressFromPublic(publicKey) == address
+}
+
+========== internal\utxo\block.go ==========
+package utxo
+
+import (
+	"fmt"
+	"math"
+)
+
+// ApplyBlock menerapkan seluruh transaksi dalam satu blok secara atomik.
+// regular berisi transaksi reguler, sedangkan coinbase adalah transaksi
+// coinbase blok tersebut.
+//
+// Jika salah satu transaksi gagal, UTXO set asli tidak berubah.
+// Nilai yang dikembalikan adalah total transaction fee.
+func (s *UTXOSet) ApplyBlock(
+	regular []Transaction,
+	coinbase Transaction,
+	maxReward int64,
+) (int64, error) {
+	if s == nil {
+		return 0, fmt.Errorf("UTXO set is nil")
+	}
+
+	if !coinbase.Coinbase {
+		return 0, fmt.Errorf("block coinbase transaction is missing")
+	}
+
+	if coinbase.Version == 0 {
+		return 0, fmt.Errorf("invalid coinbase transaction version")
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	// Kerjakan seluruh perubahan pada salinan.
+	next := make(map[OutPoint]TxOutput, len(s.entries))
+
+	for outpoint, output := range s.entries {
+		next[outpoint] = output
+	}
+
+	var totalFees int64
+
+	// Transaksi reguler diproses sesuai urutan di dalam blok.
+	for index, transaction := range regular {
+		if transaction.Coinbase {
+			return 0, fmt.Errorf(
+				"unexpected coinbase at regular transaction index %d",
+				index,
+			)
+		}
+
+		fee, err := validateAndApply(next, transaction)
+		if err != nil {
+			return 0, fmt.Errorf(
+				"transaction %d is invalid: %w",
+				index,
+				err,
+			)
+		}
+
+		if fee > math.MaxInt64-totalFees {
+			return 0, fmt.Errorf("total transaction fee overflow")
+		}
+
+		totalFees += fee
+	}
+
+	if maxReward < 0 {
+		return 0, fmt.Errorf("invalid maximum coinbase reward")
+	}
+	if err := validateCoinbase(
+		next,
+		coinbase,
+		maxReward,
+	); err != nil {
+		return 0, fmt.Errorf("invalid coinbase: %w", err)
+	}
+
+	coinbaseID, err := coinbase.ID()
+	if err != nil {
+		return 0, fmt.Errorf("calculate coinbase ID: %w", err)
+	}
+
+	for index, output := range coinbase.Outputs {
+		if uint64(index) > math.MaxUint32 {
+			return 0, fmt.Errorf("too many coinbase outputs")
+		}
+
+		outpoint := OutPoint{
+			TxID:  coinbaseID,
+			Index: uint32(index),
+		}
+
+		if _, exists := next[outpoint]; exists {
+			return 0, fmt.Errorf("coinbase output already exists")
+		}
+
+		next[outpoint] = output
+	}
+
+	// Commit hanya setelah semua pemeriksaan berhasil.
+	s.entries = next
+
+	return totalFees, nil
+}
+
+========== internal\utxo\input.go ==========
+package utxo
+
+import (
+	"fmt"
+
+	"github.com/docufank/docufank.chain/internal/crypto"
+	"github.com/docufank/docufank.chain/internal/wallet"
+)
+
+// TxInput menunjuk UTXO sebelumnya dan menyimpan bukti kepemilikan.
+type TxInput struct {
+	PreviousOutPoint OutPoint `json:"previous_outpoint"`
+	PublicKey        string   `json:"public_key"`
+	Signature        string   `json:"signature"`
+}
+
+// SignInput menandatangani satu input transaksi.
+func (t *Transaction) SignInput(index int, privateHex string) error {
+	if t == nil {
+		return fmt.Errorf("transaction is nil")
+	}
+
+	if index < 0 || index >= len(t.Inputs) {
+		return fmt.Errorf("input index out of range")
+	}
+
+	kp, err := crypto.KeyPairFromPrivate(privateHex)
+	if err != nil {
+		return err
+	}
+
+	address := wallet.AddressFromPublic(kp.Public)
+
+	t.Inputs[index].PublicKey = kp.Public
+	t.Inputs[index].Signature = ""
+
+	message, err := t.SignatureHash(index)
+	if err != nil {
+		return err
+	}
+
+	signature, err := crypto.Sign(privateHex, message)
+	if err != nil {
+		return err
+	}
+
+	t.Inputs[index].Signature = signature
+
+	// Pastikan public key menghasilkan alamat yang valid.
+	if !wallet.IsValidAddress(address) {
+		t.Inputs[index].Signature = ""
+		return fmt.Errorf("invalid signing address")
+	}
+
+	return nil
+}
+
+========== internal\utxo\output.go ==========
+package utxo
+
+import (
+	"fmt"
+
+	"github.com/docufank/docufank.chain/internal/wallet"
+)
+
+// TxOutput adalah output transaksi yang dapat dibelanjakan.
+type TxOutput struct {
+	Value   int64  `json:"value"`
+	Address string `json:"address"`
+}
+
+// Validate memeriksa nilai dan alamat output.
+func (o TxOutput) Validate() error {
+	if o.Value <= 0 {
+		return fmt.Errorf("output value must be greater than zero")
+	}
+
+	if !wallet.IsValidAddress(o.Address) {
+		return fmt.Errorf("invalid output address")
+	}
+
+	return nil
+}
+
+========== internal\utxo\outpoint.go ==========
+package utxo
+
+import (
+	"encoding/hex"
+	"fmt"
+)
+
+// OutPoint menunjuk satu output dari transaksi sebelumnya.
+type OutPoint struct {
+	TxID  string `json:"txid"`
+	Index uint32 `json:"index"`
+}
+
+// Validate memeriksa identitas output.
+func (o OutPoint) Validate() error {
+	if len(o.TxID) != 64 {
+		return fmt.Errorf("invalid transaction ID length")
+	}
+
+	if _, err := hex.DecodeString(o.TxID); err != nil {
+		return fmt.Errorf("invalid transaction ID: %w", err)
+	}
+
+	return nil
+}
+
+========== internal\utxo\validate.go ==========
+package utxo
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math"
+
+	"github.com/docufank/docufank.chain/internal/crypto"
+)
+
+func hashHex(data []byte) string {
+	hash := sha256.Sum256(data)
+	return hex.EncodeToString(hash[:])
+}
+
+// ValidateTransaction memvalidasi transaksi tanpa mengubah UTXO set.
+// Mengembalikan fee jika valid.
+func ValidateTransaction(s *UTXOSet, t Transaction) (int64, error) {
+	if s == nil {
+		return 0, fmt.Errorf("UTXO set is nil")
+	}
+
+	if t.Coinbase {
+		return 0, fmt.Errorf("coinbase cannot be validated as regular transaction")
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	next := make(map[OutPoint]TxOutput, len(s.entries))
+
+	for outpoint, output := range s.entries {
+		next[outpoint] = output
+	}
+
+	return validateAndApply(next, t)
+}
+
+func validateAndApply(
+	entries map[OutPoint]TxOutput,
+	t Transaction,
+) (int64, error) {
+	if t.Coinbase {
+		return 0, fmt.Errorf("coinbase is not a regular transaction")
+	}
+
+	if t.Version == 0 {
+		return 0, fmt.Errorf("invalid transaction version")
+	}
+
+	if len(t.Inputs) == 0 {
+		return 0, fmt.Errorf("transaction requires at least one input")
+	}
+
+	if len(t.Outputs) == 0 {
+		return 0, fmt.Errorf("transaction requires at least one output")
+	}
+
+	var inputTotal int64
+
+	seen := make(map[OutPoint]bool)
+
+	for index, input := range t.Inputs {
+		if err := input.PreviousOutPoint.Validate(); err != nil {
+			return 0, fmt.Errorf("input %d: %w", index, err)
+		}
+
+		if seen[input.PreviousOutPoint] {
+			return 0, fmt.Errorf("duplicate transaction input")
+		}
+
+		seen[input.PreviousOutPoint] = true
+
+		previous, exists := entries[input.PreviousOutPoint]
+		if !exists {
+			return 0, fmt.Errorf(
+				"input %d references missing or spent UTXO",
+				index,
+			)
+		}
+
+		if !publicKeyMatchesAddress(input.PublicKey, previous.Address) {
+			return 0, fmt.Errorf(
+				"input %d public key does not own referenced UTXO",
+				index,
+			)
+		}
+
+		message, err := t.SignatureHash(index)
+		if err != nil {
+			return 0, err
+		}
+
+		if !crypto.Verify(input.PublicKey, message, input.Signature) {
+			return 0, fmt.Errorf("input %d signature verification failed", index)
+		}
+
+		if previous.Value > math.MaxInt64-inputTotal {
+			return 0, fmt.Errorf("input value overflow")
+		}
+
+		inputTotal += previous.Value
+	}
+
+	var outputTotal int64
+
+	for index, output := range t.Outputs {
+		if err := output.Validate(); err != nil {
+			return 0, fmt.Errorf("output %d: %w", index, err)
+		}
+
+		if output.Value > math.MaxInt64-outputTotal {
+			return 0, fmt.Errorf("output value overflow")
+		}
+
+		outputTotal += output.Value
+	}
+
+	if outputTotal > inputTotal {
+		return 0, fmt.Errorf("outputs exceed inputs")
+	}
+
+	fee := inputTotal - outputTotal
+
+	txid, err := t.ID()
+	if err != nil {
+		return 0, err
+	}
+
+	// Cek seluruh output baru sebelum mengubah UTXO set.
+	for index := range t.Outputs {
+		if uint64(index) > math.MaxUint32 {
+			return 0, fmt.Errorf("too many transaction outputs")
+		}
+
+		outpoint := OutPoint{
+			TxID:  txid,
+			Index: uint32(index),
+		}
+
+		if _, exists := entries[outpoint]; exists {
+			return 0, fmt.Errorf("transaction output already exists")
+		}
+	}
+
+	// Hapus input yang sudah dibelanjakan.
+	for _, input := range t.Inputs {
+		delete(entries, input.PreviousOutPoint)
+	}
+
+	// Masukkan output baru.
+	for index, output := range t.Outputs {
+		outpoint := OutPoint{
+			TxID:  txid,
+			Index: uint32(index),
+		}
+
+		entries[outpoint] = output
+	}
+
+	return fee, nil
+}
+
+func validateCoinbase(
+	entries map[OutPoint]TxOutput,
+	t Transaction,
+	maxReward int64,
+) error {
+	if !t.Coinbase {
+		return fmt.Errorf("transaction is not coinbase")
+	}
+
+	if len(t.Inputs) != 0 {
+		return fmt.Errorf("coinbase cannot contain regular inputs")
+	}
+
+	if len(t.Outputs) == 0 {
+		return fmt.Errorf("coinbase requires at least one output")
+	}
+
+	if maxReward <= 0 {
+		return fmt.Errorf("maximum coinbase reward must be positive")
+	}
+
+	var total int64
+
+	for index, output := range t.Outputs {
+		if err := output.Validate(); err != nil {
+			return fmt.Errorf("coinbase output %d: %w", index, err)
+		}
+
+		if output.Value > math.MaxInt64-total {
+			return fmt.Errorf("coinbase amount overflow")
+		}
+
+		total += output.Value
+	}
+
+	if total > maxReward {
+		return fmt.Errorf("coinbase exceeds allowed reward")
+	}
+
+	txid, err := t.ID()
+	if err != nil {
+		return err
+	}
+
+	for index := range t.Outputs {
+		if uint64(index) > math.MaxUint32 {
+			return fmt.Errorf("too many coinbase outputs")
+		}
+
+		outpoint := OutPoint{
+			TxID:  txid,
+			Index: uint32(index),
+		}
+
+		if _, exists := entries[outpoint]; exists {
+			return fmt.Errorf("coinbase output already exists")
+		}
+	}
+
+	return nil
+}
+
+========== internal\utxoblock\block_v2.go ==========
+package utxoblock
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/docufank/docufank.chain/internal/utxo"
+)
+
+const (
+	BlockV2Version uint32 = 2
+
+	// Difficulty prototipe dihitung dari jumlah karakter
+	// hexadecimal nol di depan hash.
+	MaxBlockV2Difficulty uint8 = 64
+)
+
+var (
+	ErrInvalidBlockV2Hash = errors.New("invalid block v2 hash")
+	ErrInvalidDifficulty  = errors.New("invalid block v2 difficulty")
+)
+
+// BlockV2 adalah format blok baru berbasis transaksi UTXO.
+// Tipe ini terpisah dari blockchain legacy.
+type BlockV2 struct {
+	Version      uint32             `json:"version"`
+	Height       uint64             `json:"height"`
+	Timestamp    int64              `json:"timestamp"`
+	PreviousHash string             `json:"previous_hash"`
+	MerkleRoot   string             `json:"merkle_root"`
+	Transactions []utxo.Transaction `json:"transactions"`
+	Nonce        uint64             `json:"nonce"`
+	Difficulty   uint8              `json:"difficulty"`
+	Hash         string             `json:"hash"`
+}
+
+// NewBlockV2 membuat blok V2 baru.
+// Blok belum ditambang sampai Mine() dipanggil.
+func NewBlockV2(
+	height uint64,
+	previousHash string,
+	transactions []utxo.Transaction,
+	difficulty uint8,
+) (*BlockV2, error) {
+	if !isValidHash(previousHash) {
+		return nil, fmt.Errorf(
+			"%w: previous hash",
+			ErrInvalidBlockV2Hash,
+		)
+	}
+
+	if difficulty > MaxBlockV2Difficulty {
+		return nil, ErrInvalidDifficulty
+	}
+
+	txCopy := make([]utxo.Transaction, len(transactions))
+	copy(txCopy, transactions)
+
+	return &BlockV2{
+		Version:      BlockV2Version,
+		Height:       height,
+		Timestamp:    time.Now().Unix(),
+		PreviousHash: strings.ToLower(previousHash),
+		Transactions: txCopy,
+		Difficulty:   difficulty,
+	}, nil
+}
+
+// CalculateMerkleRoot menghitung Merkle Root dari ID transaksi.
+//
+// Aturan:
+// - ID transaksi menjadi leaf.
+// - Jika jumlah hash ganjil, hash terakhir diduplikasi.
+// - Hash parent menggunakan double SHA-256.
+// - Blok kosong menggunakan 64 karakter nol.
+func (b BlockV2) CalculateMerkleRoot() (string, error) {
+	if len(b.Transactions) == 0 {
+		return strings.Repeat("0", 64), nil
+	}
+
+	hashes := make([][]byte, 0, len(b.Transactions))
+
+	for i, transaction := range b.Transactions {
+		txID, err := transaction.ID()
+		if err != nil {
+			return "", fmt.Errorf(
+				"failed to calculate transaction ID at index %d: %w",
+				i,
+				err,
+			)
+		}
+
+		decoded, err := hex.DecodeString(txID)
+		if err != nil || len(decoded) != sha256.Size {
+			return "", fmt.Errorf(
+				"invalid transaction ID at index %d",
+				i,
+			)
+		}
+
+		hashes = append(hashes, decoded)
+	}
+
+	for len(hashes) > 1 {
+		if len(hashes)%2 != 0 {
+			last := append(
+				[]byte(nil),
+				hashes[len(hashes)-1]...,
+			)
+			hashes = append(hashes, last)
+		}
+
+		nextLevel := make([][]byte, 0, len(hashes)/2)
+
+		for i := 0; i < len(hashes); i += 2 {
+			combined := make([]byte, 0, sha256.Size*2)
+			combined = append(combined, hashes[i]...)
+			combined = append(combined, hashes[i+1]...)
+
+			nextLevel = append(
+				nextLevel,
+				doubleSHA256(combined),
+			)
+		}
+
+		hashes = nextLevel
+	}
+
+	return hex.EncodeToString(hashes[0]), nil
+}
+
+// CalculateHash menghitung hash header blok V2.
+// Menggunakan serialisasi binary fixed-width dan double SHA-256.
+func (b BlockV2) CalculateHash() string {
+	hash, err := b.calculateHeaderHash()
+	if err != nil {
+		return ""
+	}
+
+	return hex.EncodeToString(hash)
+}
+
+// calculateHeaderHash membuat hash dari seluruh field header
+// kecuali Hash itu sendiri.
+func (b BlockV2) calculateHeaderHash() ([]byte, error) {
+	if !isValidHash(b.PreviousHash) {
+		return nil, fmt.Errorf(
+			"%w: previous hash",
+			ErrInvalidBlockV2Hash,
+		)
+	}
+
+	if !isValidHash(b.MerkleRoot) {
+		return nil, fmt.Errorf(
+			"%w: merkle root",
+			ErrInvalidBlockV2Hash,
+		)
+	}
+
+	if b.Difficulty > MaxBlockV2Difficulty {
+		return nil, ErrInvalidDifficulty
+	}
+
+	previousHash, err := hex.DecodeString(b.PreviousHash)
+	if err != nil {
+		return nil, fmt.Errorf("decode previous hash: %w", err)
+	}
+
+	merkleRoot, err := hex.DecodeString(b.MerkleRoot)
+	if err != nil {
+		return nil, fmt.Errorf("decode merkle root: %w", err)
+	}
+
+	var header bytes.Buffer
+
+	if err := binary.Write(
+		&header,
+		binary.BigEndian,
+		b.Version,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := binary.Write(
+		&header,
+		binary.BigEndian,
+		b.Height,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := binary.Write(
+		&header,
+		binary.BigEndian,
+		b.Timestamp,
+	); err != nil {
+		return nil, err
+	}
+
+	header.Write(previousHash)
+	header.Write(merkleRoot)
+
+	if err := binary.Write(
+		&header,
+		binary.BigEndian,
+		b.Nonce,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := header.WriteByte(b.Difficulty); err != nil {
+		return nil, err
+	}
+
+	return doubleSHA256(header.Bytes()), nil
+}
+
+// Mine mencari nonce yang menghasilkan hash dengan prefix nol
+// sesuai nilai Difficulty.
+func (b *BlockV2) Mine() error {
+	if b == nil {
+		return errors.New("block v2 is nil")
+	}
+
+	if b.Difficulty > MaxBlockV2Difficulty {
+		return ErrInvalidDifficulty
+	}
+
+	if !isValidHash(b.PreviousHash) {
+		return fmt.Errorf(
+			"%w: previous hash",
+			ErrInvalidBlockV2Hash,
+		)
+	}
+
+	merkleRoot, err := b.CalculateMerkleRoot()
+	if err != nil {
+		return err
+	}
+
+	b.MerkleRoot = merkleRoot
+	b.Hash = ""
+
+	targetPrefix := strings.Repeat("0", int(b.Difficulty))
+
+	for {
+		hash := b.CalculateHash()
+		if hash == "" {
+			return errors.New("failed to calculate block v2 hash")
+		}
+
+		if strings.HasPrefix(hash, targetPrefix) {
+			b.Hash = hash
+			return nil
+		}
+
+		if b.Nonce == ^uint64(0) {
+			return errors.New("block v2 nonce exhausted")
+		}
+
+		b.Nonce++
+	}
+}
+
+// ValidateProofOfWork memeriksa:
+// - difficulty;
+// - previous hash;
+// - Merkle Root terhadap transaksi;
+// - hash header;
+// - persyaratan Proof of Work.
+func (b BlockV2) ValidateProofOfWork() error {
+	if b.Difficulty > MaxBlockV2Difficulty {
+		return ErrInvalidDifficulty
+	}
+
+	if !isValidHash(b.PreviousHash) {
+		return fmt.Errorf(
+			"%w: previous hash",
+			ErrInvalidBlockV2Hash,
+		)
+	}
+
+	if !isValidHash(b.Hash) {
+		return fmt.Errorf(
+			"%w: block hash",
+			ErrInvalidBlockV2Hash,
+		)
+	}
+
+	expectedMerkleRoot, err := b.CalculateMerkleRoot()
+	if err != nil {
+		return fmt.Errorf("calculate merkle root: %w", err)
+	}
+
+	if !strings.EqualFold(b.MerkleRoot, expectedMerkleRoot) {
+		return errors.New("block v2 merkle root does not match transactions")
+	}
+
+	expectedHash := b.CalculateHash()
+	if expectedHash == "" {
+		return errors.New("failed to calculate expected block v2 hash")
+	}
+
+	if !strings.EqualFold(b.Hash, expectedHash) {
+		return errors.New("block v2 hash does not match header")
+	}
+
+	targetPrefix := strings.Repeat("0", int(b.Difficulty))
+
+	if !strings.HasPrefix(
+		strings.ToLower(b.Hash),
+		targetPrefix,
+	) {
+		return errors.New("block v2 proof of work is insufficient")
+	}
+
+	return nil
+}
+
+// isValidHash memastikan string merupakan hash SHA-256 hexadecimal.
+func isValidHash(value string) bool {
+	if len(value) != sha256.Size*2 {
+		return false
+	}
+
+	decoded, err := hex.DecodeString(value)
+	return err == nil && len(decoded) == sha256.Size
+}
+
+// doubleSHA256 menghitung SHA256(SHA256(data)).
+func doubleSHA256(data []byte) []byte {
+	first := sha256.Sum256(data)
+	second := sha256.Sum256(first[:])
+
+	result := make([]byte, sha256.Size)
+	copy(result, second[:])
+
+	return result
+}
+
+========== internal\utxoblock\consensus.go ==========
+package utxoblock
+
+import (
+	"fmt"
+	"math"
+	"strings"
+
+	"github.com/docufank/docufank.chain/internal/monetary"
+	"github.com/docufank/docufank.chain/internal/utxo"
+)
+
+// ConsensusState menyimpan state konsensus UTXO dan penerbitan DOCU.
+//
+// TotalIssued harus mencakup genesis dan seluruh penerbitan mining.
+// TotalMiningIssued hanya mencakup koin baru dari mining.
+type ConsensusState struct {
+	UTXO              *utxo.UTXOSet
+	TotalIssued       int64
+	TotalMiningIssued int64
+}
+
+// NewConsensusState membuat state konsensus dengan alokasi genesis
+// 7 juta DOCU sudah diperhitungkan dalam total supply.
+//
+// Catatan: UTXO genesis harus tetap diinisialisasi secara terpisah.
+func NewConsensusState(
+	set *utxo.UTXOSet,
+	totalMiningIssued int64,
+) (*ConsensusState, error) {
+	if set == nil {
+		return nil, fmt.Errorf("UTXO set is nil")
+	}
+
+	if totalMiningIssued < 0 ||
+		totalMiningIssued > monetary.MiningAllocation {
+		return nil, fmt.Errorf("invalid total mining issuance")
+	}
+
+	if totalMiningIssued > monetary.MaximumSupply-monetary.GenesisAllocation {
+		return nil, fmt.Errorf("total issuance exceeds maximum supply")
+	}
+
+	return &ConsensusState{
+		UTXO:              set,
+		TotalIssued:       monetary.GenesisAllocation + totalMiningIssued,
+		TotalMiningIssued: totalMiningIssued,
+	}, nil
+}
+
+// ValidateBlockV2 memvalidasi dan menerapkan satu blok V2.
+//
+// expectedHeight       = tinggi blok yang seharusnya diterima.
+// previousHash         = hash blok sebelumnya.
+// expectedDifficulty   = difficulty yang diwajibkan aturan konsensus.
+//
+// State hanya berubah jika seluruh blok berhasil divalidasi.
+func ValidateBlockV2(
+	b *BlockV2,
+	state *ConsensusState,
+	expectedHeight uint64,
+	previousHash string,
+	expectedDifficulty uint8,
+) error {
+	if b == nil {
+		return fmt.Errorf("block v2 is nil")
+	}
+
+	if state == nil {
+		return fmt.Errorf("consensus state is nil")
+	}
+
+	if state.UTXO == nil {
+		return fmt.Errorf("consensus UTXO set is nil")
+	}
+
+	if b.Version != BlockV2Version {
+		return fmt.Errorf("unsupported block version: %d", b.Version)
+	}
+
+	if b.Height != expectedHeight {
+		return fmt.Errorf(
+			"invalid block height: expected %d, got %d",
+			expectedHeight,
+			b.Height,
+		)
+	}
+
+	if !isValidHash(previousHash) {
+		return fmt.Errorf("invalid expected previous hash")
+	}
+
+	if !strings.EqualFold(b.PreviousHash, previousHash) {
+		return fmt.Errorf("block previous hash mismatch")
+	}
+
+	if expectedDifficulty > MaxBlockV2Difficulty {
+		return ErrInvalidDifficulty
+	}
+
+	if b.Difficulty != expectedDifficulty {
+		return fmt.Errorf(
+			"unexpected difficulty: expected %d, got %d",
+			expectedDifficulty,
+			b.Difficulty,
+		)
+	}
+
+	if b.Timestamp <= 0 {
+		return fmt.Errorf("invalid block timestamp")
+	}
+
+	if err := b.ValidateProofOfWork(); err != nil {
+		return fmt.Errorf("block proof of work failed: %w", err)
+	}
+
+	if len(b.Transactions) == 0 {
+		return fmt.Errorf("block has no coinbase transaction")
+	}
+
+	// Hanya transaksi pertama yang boleh menjadi coinbase.
+	coinbase := b.Transactions[0]
+
+	if !coinbase.Coinbase {
+		return fmt.Errorf("first transaction must be coinbase")
+	}
+
+	for index := 1; index < len(b.Transactions); index++ {
+		if b.Transactions[index].Coinbase {
+			return fmt.Errorf(
+				"multiple coinbase transactions: index %d",
+				index,
+			)
+		}
+	}
+
+	// Pastikan catatan supply konsisten dengan alokasi genesis.
+	if state.TotalMiningIssued < 0 ||
+		state.TotalMiningIssued > monetary.MiningAllocation {
+		return fmt.Errorf("invalid total mining issuance")
+	}
+
+	if state.TotalIssued != monetary.GenesisAllocation+state.TotalMiningIssued {
+		return fmt.Errorf("inconsistent total issuance accounting")
+	}
+
+	if state.TotalIssued < 0 ||
+		state.TotalIssued > monetary.MaximumSupply {
+		return fmt.Errorf("invalid total issued supply")
+	}
+
+	maxInt := uint64(^uint(0) >> 1)
+
+	if expectedHeight > maxInt {
+		return fmt.Errorf("block height exceeds supported monetary height")
+	}
+
+	subsidy, err := monetary.Subsidy(int(expectedHeight))
+	if err != nil {
+		return fmt.Errorf("calculate block subsidy: %w", err)
+	}
+
+	// Hitung fee transaksi reguler pada ApplyBlock.
+	// Batas awal reward adalah subsidy; fee akan ditambahkan
+	// setelah seluruh transaksi reguler berhasil divalidasi.
+	regular := b.Transactions[1:]
+
+	// Terapkan transaksi ke salinan sementara terlebih dahulu.
+	// Untuk menghitung fee tanpa mengubah state asli, gunakan
+	// salinan UTXO melalui snapshot.
+	temporary := utxo.NewUTXOSet()
+
+	for outpoint, output := range state.UTXO.Snapshot() {
+		if err := temporary.Add(outpoint, output); err != nil {
+			return fmt.Errorf("copy UTXO state: %w", err)
+		}
+	}
+
+	// Terapkan transaksi reguler pada salinan sementara.
+	var totalFees int64
+
+	for index, transaction := range regular {
+		if transaction.Coinbase {
+			return fmt.Errorf("unexpected coinbase at transaction %d", index+1)
+		}
+
+		fee, err := temporary.ApplyTransaction(transaction)
+		if err != nil {
+			return fmt.Errorf(
+				"transaction %d validation failed: %w",
+				index+1,
+				err,
+			)
+		}
+
+		if fee > math.MaxInt64-totalFees {
+			return fmt.Errorf("transaction fee overflow")
+		}
+
+		totalFees += fee
+	}
+
+	if totalFees > math.MaxInt64-subsidy {
+		return fmt.Errorf("block reward overflow")
+	}
+
+	maxReward := subsidy + totalFees
+
+	// Hitung total output coinbase.
+	var coinbaseTotal int64
+
+	for index, output := range coinbase.Outputs {
+		if err := output.Validate(); err != nil {
+			return fmt.Errorf("coinbase output %d: %w", index, err)
+		}
+
+		if output.Value > math.MaxInt64-coinbaseTotal {
+			return fmt.Errorf("coinbase output amount overflow")
+		}
+
+		coinbaseTotal += output.Value
+	}
+
+	if coinbaseTotal > maxReward {
+		return fmt.Errorf(
+			"coinbase reward exceeds subsidy plus fees: maximum %d, got %d",
+			maxReward,
+			coinbaseTotal,
+		)
+	}
+
+	// Fee adalah DOCU yang sudah diterbitkan.
+	// Penerbitan baru = coinbase - fee, minimum nol.
+	newMiningIssued := int64(0)
+
+	if coinbaseTotal > totalFees {
+		newMiningIssued = coinbaseTotal - totalFees
+	}
+
+	if err := monetary.ValidateMiningIssuance(
+		state.TotalMiningIssued,
+		newMiningIssued,
+	); err != nil {
+		return fmt.Errorf("mining issuance rejected: %w", err)
+	}
+
+	if err := monetary.ValidateIssuance(
+		state.TotalIssued,
+		newMiningIssued,
+	); err != nil {
+		return fmt.Errorf("total supply rejected: %w", err)
+	}
+
+	// Semua validasi sudah lolos. Terapkan blok ke UTXO asli
+	// secara atomik.
+	if _, err := state.UTXO.ApplyBlock(
+		regular,
+		coinbase,
+		maxReward,
+	); err != nil {
+		return fmt.Errorf("apply block UTXO changes: %w", err)
+	}
+
+	// Update catatan supply setelah UTXO berhasil di-commit.
+	state.TotalMiningIssued += newMiningIssued
+	state.TotalIssued += newMiningIssued
+
+	return nil
+}
+
+========== internal\utxoblock\genesis.go ==========
+package utxoblock
+
+import (
+	"fmt"
+	"math"
+
+	"github.com/docufank/docufank.chain/internal/monetary"
+	"github.com/docufank/docufank.chain/internal/utxo"
+	"github.com/docufank/docufank.chain/internal/wallet"
+)
+
+const (
+	// Identitas protokol Genesis V2 docufank.
+	GenesisWalletAddress = "df19ae828a3ae5cfa28ec9db63d9048fadd9fd1916f"
+
+	// Timestamp genesis tetap agar hash deterministik.
+	GenesisTimestamp int64 = 1798070400
+
+	GenesisDifficulty uint8 = 0
+
+	// Previous hash untuk blok genesis.
+	GenesisPreviousHash = "0000000000000000000000000000000000000000000000000000000000000000"
+
+	// Hash dan Merkle Root resmi Genesis V2.
+	GenesisHashV2 = "55de6c23abc511ecb4f7fe2ab5a871dab9827e14ead6ce5e72be5ccc4d062e85"
+
+	GenesisMerkleRootV2 = "ba5cb5da7257853e1dffccbcdb21da7dd2ac8b6bfd468b9a3e6e4ac554a4baad"
+)
+
+// GenesisBlockV2 membuat blok genesis berdasarkan aturan protokol.
+func GenesisBlockV2() (*BlockV2, error) {
+	if !wallet.IsValidAddress(GenesisWalletAddress) {
+		return nil, fmt.Errorf("invalid genesis wallet address")
+	}
+
+	if monetary.GenesisAllocation <= 0 {
+		return nil, fmt.Errorf("invalid genesis allocation")
+	}
+
+	coinbase := utxo.Transaction{
+		Version:  1,
+		Coinbase: true,
+		Inputs:   []utxo.TxInput{},
+		Outputs: []utxo.TxOutput{
+			{
+				Value:   monetary.GenesisAllocation,
+				Address: GenesisWalletAddress,
+			},
+		},
+	}
+
+	block, err := NewBlockV2(
+		0,
+		GenesisPreviousHash,
+		[]utxo.Transaction{coinbase},
+		GenesisDifficulty,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("create genesis block: %w", err)
+	}
+
+	block.Timestamp = GenesisTimestamp
+
+	block.MerkleRoot, err = block.CalculateMerkleRoot()
+	if err != nil {
+		return nil, fmt.Errorf("calculate genesis merkle root: %w", err)
+	}
+
+	// Pastikan Merkle Root sesuai identitas protokol.
+	if block.MerkleRoot != GenesisMerkleRootV2 {
+		return nil, fmt.Errorf(
+			"genesis merkle root mismatch: expected %s, got %s",
+			GenesisMerkleRootV2,
+			block.MerkleRoot,
+		)
+	}
+
+	block.Hash = block.CalculateHash()
+	if block.Hash == "" {
+		return nil, fmt.Errorf("calculate genesis block hash failed")
+	}
+
+	// Pastikan hash sesuai identitas protokol.
+	if block.Hash != GenesisHashV2 {
+		return nil, fmt.Errorf(
+			"genesis hash mismatch: expected %s, got %s",
+			GenesisHashV2,
+			block.Hash,
+		)
+	}
+
+	return block, nil
+}
+
+// ValidateGenesisBlockV2 memastikan blok sesuai genesis resmi docufank.
+func ValidateGenesisBlockV2(block *BlockV2) error {
+	if block == nil {
+		return fmt.Errorf("genesis block is nil")
+	}
+
+	if len(block.Transactions) != 1 {
+		return fmt.Errorf("genesis must contain exactly one transaction")
+	}
+
+	if block.Version != BlockV2Version {
+		return fmt.Errorf("invalid genesis version")
+	}
+
+	if block.Height != 0 {
+		return fmt.Errorf("invalid genesis height")
+	}
+
+	if block.Timestamp != GenesisTimestamp {
+		return fmt.Errorf("invalid genesis timestamp")
+	}
+
+	if block.PreviousHash != GenesisPreviousHash {
+		return fmt.Errorf("invalid genesis previous hash")
+	}
+
+	if block.MerkleRoot != GenesisMerkleRootV2 {
+		return fmt.Errorf("invalid genesis merkle root")
+	}
+
+	if block.Nonce != 0 {
+		return fmt.Errorf("invalid genesis nonce")
+	}
+
+	if block.Difficulty != GenesisDifficulty {
+		return fmt.Errorf("invalid genesis difficulty")
+	}
+
+	if block.Hash != GenesisHashV2 {
+		return fmt.Errorf("invalid genesis hash")
+	}
+
+	// Verifikasi ulang transaksi genesis.
+	txid, err := block.Transactions[0].ID()
+	if err != nil {
+		return fmt.Errorf("calculate genesis transaction ID: %w", err)
+	}
+
+	expected, err := GenesisBlockV2()
+	if err != nil {
+		return err
+	}
+
+	expectedTxID, err := expected.Transactions[0].ID()
+	if err != nil {
+		return fmt.Errorf("calculate expected genesis transaction ID: %w", err)
+	}
+
+	if txid != expectedTxID {
+		return fmt.Errorf("genesis transaction mismatch")
+	}
+
+	return block.ValidateProofOfWork()
+}
+
+// NewGenesisStateV2 membuat UTXO awal dan state suplai genesis.
+//
+// Fungsi ini membuat UTXO set baru.
+// Jangan gunakan untuk menginisialisasi ulang chain yang sudah berjalan.
+func NewGenesisStateV2() (*BlockV2, *ConsensusState, error) {
+	block, err := GenesisBlockV2()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if err := ValidateGenesisBlockV2(block); err != nil {
+		return nil, nil, err
+	}
+
+	coinbase := block.Transactions[0]
+
+	var total int64
+
+	for _, output := range coinbase.Outputs {
+		if err := output.Validate(); err != nil {
+			return nil, nil, err
+		}
+
+		if output.Value > math.MaxInt64-total {
+			return nil, nil, fmt.Errorf("genesis allocation overflow")
+		}
+
+		total += output.Value
+	}
+
+	if total != monetary.GenesisAllocation {
+		return nil, nil, fmt.Errorf(
+			"genesis allocation mismatch: expected %d, got %d",
+			monetary.GenesisAllocation,
+			total,
+		)
+	}
+
+	txid, err := coinbase.ID()
+	if err != nil {
+		return nil, nil, fmt.Errorf(
+			"calculate genesis transaction ID: %w",
+			err,
+		)
+	}
+
+	set := utxo.NewUTXOSet()
+
+	for index, output := range coinbase.Outputs {
+		if uint64(index) > math.MaxUint32 {
+			return nil, nil, fmt.Errorf("too many genesis outputs")
+		}
+
+		outpoint := utxo.OutPoint{
+			TxID:  txid,
+			Index: uint32(index),
+		}
+
+		if err := set.Add(outpoint, output); err != nil {
+			return nil, nil, fmt.Errorf(
+				"insert genesis UTXO: %w",
+				err,
+			)
+		}
+	}
+
+	state, err := NewConsensusState(set, 0)
+	if err != nil {
+		return nil, nil, fmt.Errorf(
+			"create genesis consensus state: %w",
+			err,
+		)
+	}
+
+	return block, state, nil
+}
+
+========== internal\storage\v2.go ==========
+package storage
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+
+	"github.com/docufank/docufank.chain/internal/monetary"
+	"github.com/docufank/docufank.chain/internal/utxo"
+	"github.com/docufank/docufank.chain/internal/utxoblock"
+)
+
+const StorageV2Version uint32 = 2
+
+var ErrV2FileExists = errors.New("V2 database already exists")
+
+type UTXOEntryV2 struct {
+	OutPoint utxo.OutPoint `json:"outpoint"`
+	Output   utxo.TxOutput `json:"output"`
+}
+
+type DatabaseV2 struct {
+	Version           uint32              `json:"version"`
+	GenesisHash       string              `json:"genesis_hash"`
+	Blocks            []utxoblock.BlockV2 `json:"blocks"`
+	TotalIssued       int64               `json:"total_issued"`
+	TotalMiningIssued int64               `json:"total_mining_issued"`
+	UTXOs             []UTXOEntryV2       `json:"utxos"`
+}
+
+func NewDatabaseV2() (*DatabaseV2, error) {
+	genesis, state, err := utxoblock.NewGenesisStateV2()
+	if err != nil {
+		return nil, fmt.Errorf("create V2 genesis state: %w", err)
+	}
+
+	db := &DatabaseV2{
+		Version:           StorageV2Version,
+		GenesisHash:       genesis.Hash,
+		Blocks:            []utxoblock.BlockV2{*genesis},
+		TotalIssued:       state.TotalIssued,
+		TotalMiningIssued: state.TotalMiningIssued,
+	}
+
+	if err := db.captureUTXOs(state.UTXO); err != nil {
+		return nil, err
+	}
+
+	if err := db.Validate(); err != nil {
+		return nil, fmt.Errorf("validate new V2 database: %w", err)
+	}
+
+	return db, nil
+}
+
+func (db *DatabaseV2) captureUTXOs(set *utxo.UTXOSet) error {
+	if db == nil {
+		return errors.New("nil V2 database")
+	}
+	if set == nil {
+		return errors.New("nil UTXO set")
+	}
+
+	snapshot := set.Snapshot()
+	entries := make([]UTXOEntryV2, 0, len(snapshot))
+
+	for outpoint, output := range snapshot {
+		entries = append(entries, UTXOEntryV2{
+			OutPoint: outpoint,
+			Output:   output,
+		})
+	}
+
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].OutPoint.TxID != entries[j].OutPoint.TxID {
+			return entries[i].OutPoint.TxID < entries[j].OutPoint.TxID
+		}
+		return entries[i].OutPoint.Index < entries[j].OutPoint.Index
+	})
+
+	db.UTXOs = entries
+	return nil
+}
+
+func (db *DatabaseV2) Validate() error {
+	if db == nil {
+		return errors.New("nil V2 database")
+	}
+	if db.Version != StorageV2Version {
+		return fmt.Errorf("unsupported storage version: %d", db.Version)
+	}
+	if len(db.Blocks) == 0 {
+		return errors.New("V2 database has no blocks")
+	}
+
+	genesis, err := utxoblock.GenesisBlockV2()
+	if err != nil {
+		return fmt.Errorf("load expected genesis: %w", err)
+	}
+
+	if db.GenesisHash != genesis.Hash {
+		return errors.New("genesis hash mismatch: database belongs to another network")
+	}
+
+	if err := utxoblock.ValidateGenesisBlockV2(&db.Blocks[0]); err != nil {
+		return fmt.Errorf("invalid V2 genesis block: %w", err)
+	}
+
+	if db.Blocks[0].Hash != db.GenesisHash {
+		return errors.New("genesis block hash does not match database identity")
+	}
+
+	for i := 1; i < len(db.Blocks); i++ {
+		current := &db.Blocks[i]
+		previous := &db.Blocks[i-1]
+
+		if current.Height != uint64(i) {
+			return fmt.Errorf("invalid block height at index %d", i)
+		}
+		if current.PreviousHash != previous.Hash {
+			return fmt.Errorf("invalid previous hash at block height %d", current.Height)
+		}
+		if err := current.ValidateProofOfWork(); err != nil {
+			return fmt.Errorf("invalid block at height %d: %w", current.Height, err)
+		}
+	}
+
+	if db.TotalMiningIssued < 0 {
+		return errors.New("negative total mining issuance")
+	}
+
+	if db.TotalIssued != db.TotalMiningIssued+genesisAllocation() {
+		return errors.New("total issued does not match genesis plus mining issuance")
+	}
+
+	if db.TotalMiningIssued > miningAllocation() {
+		return errors.New("mining issuance exceeds allocation")
+	}
+
+	if db.TotalIssued > maximumSupply() {
+		return errors.New("total issuance exceeds maximum supply")
+	}
+
+	seen := make(map[utxo.OutPoint]struct{}, len(db.UTXOs))
+
+	for i, entry := range db.UTXOs {
+		if err := entry.OutPoint.Validate(); err != nil {
+			return fmt.Errorf("invalid UTXO outpoint at index %d: %w", i, err)
+		}
+		if err := entry.Output.Validate(); err != nil {
+			return fmt.Errorf("invalid UTXO output at index %d: %w", i, err)
+		}
+		if _, exists := seen[entry.OutPoint]; exists {
+			return fmt.Errorf("duplicate UTXO at index %d", i)
+		}
+		seen[entry.OutPoint] = struct{}{}
+	}
+
+	return nil
+}
+
+// Nilai moneter diambil dari paket monetary agar aturan supply tetap satu sumber.
+func genesisAllocation() int64 {
+	return monetary.GenesisAllocation
+}
+
+func miningAllocation() int64 {
+	return monetary.MiningAllocation
+}
+
+func maximumSupply() int64 {
+	return monetary.MaximumSupply
+}
+
+func (db *DatabaseV2) RestoreConsensusState() (*utxoblock.ConsensusState, error) {
+	if err := db.Validate(); err != nil {
+		return nil, err
+	}
+
+	set := utxo.NewUTXOSet()
+	for _, entry := range db.UTXOs {
+		if err := set.Add(entry.OutPoint, entry.Output); err != nil {
+			return nil, fmt.Errorf("restore UTXO: %w", err)
+		}
+	}
+
+	state, err := utxoblock.NewConsensusState(set, db.TotalMiningIssued)
+	if err != nil {
+		return nil, fmt.Errorf("restore consensus state: %w", err)
+	}
+
+	if state.TotalIssued != db.TotalIssued {
+		return nil, errors.New("restored total issuance mismatch")
+	}
+
+	return state, nil
+}
+
+func SaveV2(path string, db *DatabaseV2) error {
+	if path == "" {
+		return errors.New("storage path is empty")
+	}
+	if err := db.Validate(); err != nil {
+		return fmt.Errorf("refusing to save invalid V2 database: %w", err)
+	}
+
+	data, err := json.MarshalIndent(db, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode V2 database: %w", err)
+	}
+
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return fmt.Errorf("create storage directory: %w", err)
+	}
+
+	temp, err := os.CreateTemp(dir, filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return fmt.Errorf("create temporary V2 database: %w", err)
+	}
+
+	tempPath := temp.Name()
+	defer os.Remove(tempPath)
+
+	if err := temp.Chmod(0600); err != nil {
+		temp.Close()
+		return fmt.Errorf("set V2 database permissions: %w", err)
+	}
+
+	if _, err := temp.Write(data); err != nil {
+		temp.Close()
+		return fmt.Errorf("write V2 database: %w", err)
+	}
+
+	if err := temp.Sync(); err != nil {
+		temp.Close()
+		return fmt.Errorf("sync V2 database: %w", err)
+	}
+
+	if err := temp.Close(); err != nil {
+		return fmt.Errorf("close V2 database: %w", err)
+	}
+
+	if err := os.Rename(tempPath, path); err != nil {
+		return fmt.Errorf("replace V2 database: %w", err)
+	}
+
+	return nil
+}
+
+// InitializeV2 hanya boleh membuat database baru.
+// File yang sudah ada tidak pernah ditimpa oleh fungsi ini.
+func InitializeV2(path string) (*DatabaseV2, error) {
+	if path == "" {
+		return nil, errors.New("storage path is empty")
+	}
+
+	if _, err := os.Stat(path); err == nil {
+		return nil, ErrV2FileExists
+	} else if !os.IsNotExist(err) {
+		return nil, fmt.Errorf("check V2 database path: %w", err)
+	}
+
+	db, err := NewDatabaseV2()
+	if err != nil {
+		return nil, err
+	}
+
+	// O_CREATE|O_EXCL mencegah dua proses menginisialisasi file yang sama.
+	data, err := json.MarshalIndent(db, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("encode initial V2 database: %w", err)
+	}
+
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, fmt.Errorf("create storage directory: %w", err)
+	}
+
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		if os.IsExist(err) {
+			return nil, ErrV2FileExists
+		}
+		return nil, fmt.Errorf("create V2 database: %w", err)
+	}
+
+	if _, err := file.Write(data); err != nil {
+		file.Close()
+		os.Remove(path)
+		return nil, fmt.Errorf("write initial V2 database: %w", err)
+	}
+
+	if err := file.Sync(); err != nil {
+		file.Close()
+		os.Remove(path)
+		return nil, fmt.Errorf("sync initial V2 database: %w", err)
+	}
+
+	if err := file.Close(); err != nil {
+		os.Remove(path)
+		return nil, fmt.Errorf("close initial V2 database: %w", err)
+	}
+
+	return db, nil
+}
+
+func LoadV2(path string) (*DatabaseV2, error) {
+	if path == "" {
+		return nil, errors.New("storage path is empty")
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read V2 database: %w", err)
+	}
+
+	var db DatabaseV2
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+
+	if err := decoder.Decode(&db); err != nil {
+		return nil, fmt.Errorf("decode V2 database: %w", err)
+	}
+
+	if err := db.Validate(); err != nil {
+		return nil, fmt.Errorf("invalid V2 database: %w", err)
+	}
+
+	return &db, nil
+}
+
+========== internal\storage\replay.go ==========
+package storage
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/docufank/docufank.chain/internal/utxo"
+	"github.com/docufank/docufank.chain/internal/utxoblock"
+)
+
+// DifficultyRuleV2 menentukan difficulty yang wajib digunakan
+// untuk sebuah blok berdasarkan tinggi dan blok sebelumnya.
+//
+// Aturan ini harus berasal dari parameter konsensus jaringan,
+// bukan dari nilai difficulty yang dipilih oleh penambang.
+type DifficultyRuleV2 func(
+	height uint64,
+	previous utxoblock.BlockV2,
+) (uint8, error)
+
+// ReplayV2 membangun ulang consensus state dari Genesis V2.
+//
+// Fungsi ini:
+//   - memvalidasi database;
+//   - memulai ulang state dari Genesis V2;
+//   - memvalidasi dan menerapkan seluruh blok berikutnya;
+//   - memeriksa total penerbitan;
+//   - membandingkan UTXO hasil replay dengan UTXO tersimpan.
+//
+// Fungsi tidak mengubah database yang diberikan.
+func ReplayV2(
+	db *DatabaseV2,
+	difficultyRule DifficultyRuleV2,
+) (*utxoblock.ConsensusState, error) {
+	if db == nil {
+		return nil, errors.New("V2 database is nil")
+	}
+
+	if err := db.Validate(); err != nil {
+		return nil, fmt.Errorf(
+			"V2 database structural validation failed: %w",
+			err,
+		)
+	}
+
+	if len(db.Blocks) == 0 {
+		return nil, errors.New("V2 database has no blocks")
+	}
+
+	genesis, state, err := utxoblock.NewGenesisStateV2()
+	if err != nil {
+		return nil, fmt.Errorf("initialize replay genesis: %w", err)
+	}
+
+	if db.Blocks[0].Hash != genesis.Hash {
+		return nil, errors.New("replay genesis hash mismatch")
+	}
+
+	// Genesis sudah divalidasi dan dimasukkan ke state oleh
+	// NewGenesisStateV2. Replay dimulai dari blok setelah genesis.
+	for index := 1; index < len(db.Blocks); index++ {
+		current := &db.Blocks[index]
+		previous := db.Blocks[index-1]
+
+		if difficultyRule == nil {
+			return nil, errors.New(
+				"difficulty rule is required to replay non-genesis blocks",
+			)
+		}
+
+		expectedDifficulty, err := difficultyRule(
+			current.Height,
+			previous,
+		)
+		if err != nil {
+			return nil, fmt.Errorf(
+				"determine difficulty at height %d: %w",
+				current.Height,
+				err,
+			)
+		}
+
+		if err := utxoblock.ValidateBlockV2(
+			current,
+			state,
+			uint64(index),
+			previous.Hash,
+			expectedDifficulty,
+		); err != nil {
+			return nil, fmt.Errorf(
+				"replay rejected block at height %d: %w",
+				current.Height,
+				err,
+			)
+		}
+	}
+
+	if state.TotalMiningIssued != db.TotalMiningIssued {
+		return nil, fmt.Errorf(
+			"mining issuance mismatch: replay=%d database=%d",
+			state.TotalMiningIssued,
+			db.TotalMiningIssued,
+		)
+	}
+
+	if state.TotalIssued != db.TotalIssued {
+		return nil, fmt.Errorf(
+			"total issuance mismatch: replay=%d database=%d",
+			state.TotalIssued,
+			db.TotalIssued,
+		)
+	}
+
+	if err := compareUTXOSnapshots(
+		state.UTXO.Snapshot(),
+		db.UTXOs,
+	); err != nil {
+		return nil, fmt.Errorf(
+			"UTXO replay verification failed: %w",
+			err,
+		)
+	}
+
+	return state, nil
+}
+
+// compareUTXOSnapshots membandingkan UTXO hasil replay
+// dengan UTXO yang disimpan dalam database.
+func compareUTXOSnapshots(
+	replayed map[utxo.OutPoint]utxo.TxOutput,
+	stored []UTXOEntryV2,
+) error {
+	if len(replayed) != len(stored) {
+		return fmt.Errorf(
+			"UTXO count mismatch: replay=%d database=%d",
+			len(replayed),
+			len(stored),
+		)
+	}
+
+	for index, entry := range stored {
+		output, exists := replayed[entry.OutPoint]
+		if !exists {
+			return fmt.Errorf(
+				"stored UTXO at index %d does not exist in replayed state",
+				index,
+			)
+		}
+
+		if output != entry.Output {
+			return fmt.Errorf(
+				"stored UTXO output mismatch at index %d",
+				index,
+			)
+		}
+	}
+
+	return nil
+}
+
+// LoadV2Verified membuka database V2 dan memverifikasi seluruh
+// riwayat blockchain dengan membangun ulang consensus state dari Genesis.
+//
+// Database dengan blok non-genesis wajib menggunakan difficulty rule.
+func LoadV2Verified(
+	path string,
+	difficultyRule DifficultyRuleV2,
+) (*DatabaseV2, *utxoblock.ConsensusState, error) {
+	db, err := LoadV2(path)
+	if err != nil {
+		return nil, nil, fmt.Errorf(
+			"load V2 database: %w",
+			err,
+		)
+	}
+
+	state, err := ReplayV2(db, difficultyRule)
+	if err != nil {
+		return nil, nil, fmt.Errorf(
+			"verify V2 blockchain: %w",
+			err,
+		)
+	}
+
+	return db, state, nil
+}
+
+========== internal\monetary\monetary.go ==========
+package monetary
+
+import "fmt"
+
+const (
+	// Satuan terkecil DOCU.
+	DufPerDOCU int64 = 100_000_000
+
+	// Batas maksimum penerbitan.
+	MaximumSupply int64 = 21_000_000 * DufPerDOCU
+
+	// Alokasi genesis, termasuk dalam maximum supply.
+	GenesisAllocation int64 = 7_000_000 * DufPerDOCU
+
+	// Batas penerbitan dari mining.
+	MiningAllocation int64 = MaximumSupply - GenesisAllocation
+
+	// Reward awal mining: 33,33333333 DOCU.
+	InitialBlockReward int64 = 3_333_333_333
+
+	// Halving setiap 210.000 blok.
+	HalvingInterval = 210_000
+)
+
+// Subsidy menghitung reward berdasarkan tinggi blok.
+// Semua nilai menggunakan satuan duf.
+// Genesis block tidak mendapatkan mining reward.
+func Subsidy(height int) (int64, error) {
+	if height < 0 {
+		return 0, fmt.Errorf("block height cannot be negative")
+	}
+
+	if height == 0 {
+		return 0, nil
+	}
+
+	reward := InitialBlockReward
+	halvings := height / HalvingInterval
+
+	for i := 0; i < halvings; i++ {
+		reward /= 2
+
+		if reward == 0 {
+			return 0, nil
+		}
+	}
+
+	return reward, nil
+}
+
+// ValidateIssuance memeriksa total penerbitan terhadap maximum supply.
+// totalIssued harus mencakup genesis dan seluruh mining.
+func ValidateIssuance(totalIssued, amount int64) error {
+	if totalIssued < 0 {
+		return fmt.Errorf("total issued cannot be negative")
+	}
+
+	if totalIssued > MaximumSupply {
+		return fmt.Errorf("total issued exceeds maximum supply")
+	}
+
+	if amount < 0 {
+		return fmt.Errorf("issuance amount cannot be negative")
+	}
+
+	if amount > MaximumSupply-totalIssued {
+		return fmt.Errorf("maximum DOCUFANK supply exceeded")
+	}
+
+	return nil
+}
+
+// ValidateMiningIssuance membatasi penerbitan mining
+// maksimal sebesar MiningAllocation.
+func ValidateMiningIssuance(totalMiningIssued, amount int64) error {
+	if totalMiningIssued < 0 || totalMiningIssued > MiningAllocation {
+		return fmt.Errorf("invalid total mining issuance")
+	}
+
+	if amount < 0 {
+		return fmt.Errorf("mining issuance cannot be negative")
+	}
+
+	if amount > MiningAllocation-totalMiningIssued {
+		return fmt.Errorf("maximum mining allocation exceeded")
+	}
+
+	return nil
+}
+
+// RemainingSupply menghitung supply yang belum diterbitkan.
+func RemainingSupply(totalIssued int64) (int64, error) {
+	if totalIssued < 0 || totalIssued > MaximumSupply {
+		return 0, fmt.Errorf("invalid total issued amount")
+	}
+
+	return MaximumSupply - totalIssued, nil
+}
+
+// RemainingMiningSupply menghitung sisa alokasi mining.
+func RemainingMiningSupply(totalMiningIssued int64) (int64, error) {
+	if totalMiningIssued < 0 || totalMiningIssued > MiningAllocation {
+		return 0, fmt.Errorf("invalid total mining issuance")
+	}
+
+	return MiningAllocation - totalMiningIssued, nil
+}
+
+========== internal\wallet\wallet.go ==========
+package wallet
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/docufank/docufank.chain/internal/crypto"
+)
+
+type Account struct {
+	Label   string `json:"label"`
+	Address string `json:"address"`
+	Public  string `json:"public"`
+	Private string `json:"private"`
+}
+
+type Wallet struct {
+	Accounts []Account `json:"accounts"`
+}
+
+func New() *Wallet {
+	return &Wallet{
+		Accounts: []Account{},
+	}
+}
+
+// Load membaca wallet lama dalam format JSON plaintext.
+// Fungsi ini dipertahankan untuk kompatibilitas wallet lama.
+func Load(path string) (*Wallet, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+
+	var w Wallet
+
+	if err := json.Unmarshal(data, &w); err != nil {
+		return nil, fmt.Errorf("decode wallet: %w", err)
+	}
+
+	return &w, nil
+}
+
+// Save menyimpan wallet dalam format JSON plaintext.
+// Hanya gunakan untuk kompatibilitas atau backup legacy.
+func Save(path string, w *Wallet) error {
+	if w == nil {
+		return fmt.Errorf("wallet is nil")
+	}
+
+	data, err := json.MarshalIndent(w, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal wallet: %w", err)
+	}
+
+	return os.WriteFile(path, data, 0600)
+}
+
+// SaveEncrypted menyimpan wallet dalam format terenkripsi.
+//
+// File ditulis ke file sementara terlebih dahulu.
+// File tujuan yang sudah ada tidak akan ditimpa.
+func SaveEncrypted(path string, w *Wallet, password []byte) error {
+	if path == "" {
+		return fmt.Errorf("wallet path is empty")
+	}
+
+	if w == nil {
+		return fmt.Errorf("wallet is nil")
+	}
+
+	// Enkripsi wallet sebelum menyentuh file tujuan.
+	data, err := Encrypt(w, password)
+	if err != nil {
+		return fmt.Errorf("encrypt wallet: %w", err)
+	}
+
+	dir := filepath.Dir(path)
+	base := filepath.Base(path)
+
+	// Buat file sementara di direktori yang sama.
+	tempFile, err := os.CreateTemp(
+		dir,
+		"."+base+".tmp-*",
+	)
+	if err != nil {
+		return fmt.Errorf("create temporary wallet file: %w", err)
+	}
+
+	tempPath := tempFile.Name()
+
+	// Bersihkan file sementara jika proses gagal.
+	defer os.Remove(tempPath)
+
+	// Atur permission file.
+	if err := tempFile.Chmod(0600); err != nil {
+		tempFile.Close()
+		return fmt.Errorf("set wallet file permission: %w", err)
+	}
+
+	// Tulis data terenkripsi.
+	if _, err := tempFile.Write(data); err != nil {
+		tempFile.Close()
+		return fmt.Errorf("write encrypted wallet: %w", err)
+	}
+
+	// Pastikan data dikirim ke sistem penyimpanan.
+	if err := tempFile.Sync(); err != nil {
+		tempFile.Close()
+		return fmt.Errorf("sync encrypted wallet: %w", err)
+	}
+
+	if err := tempFile.Close(); err != nil {
+		return fmt.Errorf("close temporary wallet file: %w", err)
+	}
+
+	// Jangan menimpa wallet terenkripsi yang sudah ada.
+	if _, err := os.Lstat(path); err == nil {
+		return fmt.Errorf("wallet file already exists: %s", path)
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("check wallet destination: %w", err)
+	}
+
+	// Pindahkan file sementara ke lokasi tujuan.
+	if err := os.Rename(tempPath, path); err != nil {
+		return fmt.Errorf("save encrypted wallet: %w", err)
+	}
+
+	return nil
+}
+
+// LoadEncrypted membaca dan mendekripsi wallet.
+func LoadEncrypted(path string, password []byte) (*Wallet, error) {
+	if path == "" {
+		return nil, fmt.Errorf("wallet path is empty")
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read encrypted wallet: %w", err)
+	}
+
+	w, err := Decrypt(data, password)
+	if err != nil {
+		return nil, fmt.Errorf("load encrypted wallet: %w", err)
+	}
+
+	return w, nil
+}
+
+func (w *Wallet) NewAccount(label string) (Account, error) {
+	if w == nil {
+		return Account{}, fmt.Errorf("wallet is nil")
+	}
+
+	kp, err := crypto.GenerateKeyPair()
+	if err != nil {
+		return Account{}, err
+	}
+
+	acc := Account{
+		Label:   label,
+		Address: AddressFromPublic(kp.Public),
+		Public:  kp.Public,
+		Private: kp.Private,
+	}
+
+	w.Accounts = append(w.Accounts, acc)
+
+	return acc, nil
+}
+
+func (w *Wallet) Import(label, privateHex string) (Account, error) {
+	if w == nil {
+		return Account{}, fmt.Errorf("wallet is nil")
+	}
+
+	kp, err := crypto.KeyPairFromPrivate(privateHex)
+	if err != nil {
+		return Account{}, err
+	}
+
+	addr := AddressFromPublic(kp.Public)
+
+	for _, a := range w.Accounts {
+		if a.Address == addr {
+			return Account{}, fmt.Errorf(
+				"account already exists: %s",
+				addr,
+			)
+		}
+	}
+
+	acc := Account{
+		Label:   label,
+		Address: addr,
+		Public:  kp.Public,
+		Private: kp.Private,
+	}
+
+	w.Accounts = append(w.Accounts, acc)
+
+	return acc, nil
+}
+
+func (w *Wallet) ByAddress(addr string) (Account, bool) {
+	if w == nil {
+		return Account{}, false
+	}
+
+	for _, a := range w.Accounts {
+		if a.Address == addr {
+			return a, true
+		}
+	}
+
+	return Account{}, false
+}
+
+func (w *Wallet) ByPublic(pub string) (Account, bool) {
+	if w == nil {
+		return Account{}, false
+	}
+
+	for _, a := range w.Accounts {
+		if a.Public == pub {
+			return a, true
+		}
+	}
+
+	return Account{}, false
+}
+
+// SaveEncryptedReplace memperbarui wallet terenkripsi.
+// Wallet lama dipindahkan ke file backup sebelum file baru dipasang.
+// Jika pemasangan gagal, fungsi mencoba memulihkan wallet lama.
+func SaveEncryptedReplace(path string, w *Wallet, password []byte) error {
+	if path == "" {
+		return fmt.Errorf("wallet path is empty")
+	}
+
+	if w == nil {
+		return fmt.Errorf("wallet is nil")
+	}
+
+	// Enkripsi sebelum mengubah file apa pun.
+	data, err := Encrypt(w, password)
+	if err != nil {
+		return fmt.Errorf("encrypt wallet: %w", err)
+	}
+
+	// Pastikan wallet tujuan tersedia dan merupakan file biasa.
+	info, err := os.Lstat(path)
+	if err != nil {
+		return fmt.Errorf("inspect existing wallet: %w", err)
+	}
+
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("wallet destination is not a regular file")
+	}
+
+	backupPath := path + ".bak"
+
+	// Jangan menimpa backup sebelumnya.
+	if _, err := os.Lstat(backupPath); err == nil {
+		return fmt.Errorf("wallet backup already exists: %s", backupPath)
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("inspect wallet backup: %w", err)
+	}
+
+	dir := filepath.Dir(path)
+	base := filepath.Base(path)
+
+	tempFile, err := os.CreateTemp(dir, "."+base+".tmp-*")
+	if err != nil {
+		return fmt.Errorf("create temporary wallet: %w", err)
+	}
+
+	tempPath := tempFile.Name()
+	defer os.Remove(tempPath)
+
+	if err := tempFile.Chmod(0600); err != nil {
+		tempFile.Close()
+		return fmt.Errorf("set temporary wallet permission: %w", err)
+	}
+
+	if _, err := tempFile.Write(data); err != nil {
+		tempFile.Close()
+		return fmt.Errorf("write temporary wallet: %w", err)
+	}
+
+	if err := tempFile.Sync(); err != nil {
+		tempFile.Close()
+		return fmt.Errorf("sync temporary wallet: %w", err)
+	}
+
+	if err := tempFile.Close(); err != nil {
+		return fmt.Errorf("close temporary wallet: %w", err)
+	}
+
+	// Pindahkan wallet lama ke backup.
+	if err := os.Rename(path, backupPath); err != nil {
+		return fmt.Errorf("backup existing wallet: %w", err)
+	}
+
+	// Pasang wallet baru.
+	if err := os.Rename(tempPath, path); err != nil {
+		// Coba pulihkan wallet lama.
+		if restoreErr := os.Rename(backupPath, path); restoreErr != nil {
+			return fmt.Errorf(
+				"install new wallet failed: %v; restore backup failed: %w",
+				err,
+				restoreErr,
+			)
+		}
+
+		return fmt.Errorf("install new wallet: %w", err)
+	}
+
+	return nil
+}
+
+========== internal\wallet\address.go ==========
+package wallet
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"strings"
+)
+
+const AddressPrefix = "df1"
+
+// AddressFromPublic menghasilkan alamat pendek dari public key hex.
+func AddressFromPublic(publicHex string) string {
+	h := sha256.Sum256([]byte(publicHex))
+	return AddressPrefix + hex.EncodeToString(h[:])[:40]
+}
+
+func IsValidAddress(addr string) bool {
+	if !strings.HasPrefix(addr, AddressPrefix) {
+		return false
+	}
+	body := strings.TrimPrefix(addr, AddressPrefix)
+	if len(body) != 40 {
+		return false
+	}
+	_, err := hex.DecodeString(body)
+	return err == nil
+}
+
+========== internal\bridgev2\model.go ==========
+package bridgev2
+
+import (
+	"errors"
+	"strings"
+)
+
+type Network string
+
+const (
+	NetworkDocufank Network = "docufank"
+	NetworkFractal  Network = "fractal"
+)
+
+type Direction string
+
+const (
+	NativeToFractal Direction = "native_to_fractal"
+	FractalToNative Direction = "fractal_to_native"
+)
+
+type Status string
+
+const (
+	StatusPending        Status = "pending"
+	StatusLocked         Status = "locked"
+	StatusProofVerified  Status = "proof_verified"
+	StatusMintPending    Status = "mint_pending"
+	StatusMinted         Status = "minted"
+	StatusBurned         Status = "burned"
+	StatusReleasePending Status = "release_pending"
+	StatusReleased       Status = "released"
+	StatusRejected       Status = "rejected"
+	StatusPaused         Status = "paused"
+)
+
+type Transfer struct {
+	ID        string    `json:"id"`
+	Nonce     uint64    `json:"nonce"`
+	Direction Direction `json:"direction"`
+	Status    Status    `json:"status"`
+
+	AmountDUF int64 `json:"amount_duf"`
+
+	SourceNetwork      Network `json:"source_network"`
+	DestinationNetwork Network `json:"destination_network"`
+
+	SourceTxID      string `json:"source_txid,omitempty"`
+	SourceBlockHash string `json:"source_block_hash,omitempty"`
+	SourceHeight    uint64 `json:"source_height,omitempty"`
+
+	DestinationTxID string `json:"destination_txid,omitempty"`
+
+	CreatedAt int64 `json:"created_at"`
+	UpdatedAt int64 `json:"updated_at"`
+}
+
+func (t Transfer) Validate() error {
+	if strings.TrimSpace(t.ID) == "" {
+		return errors.New("transfer ID is required")
+	}
+
+	if t.AmountDUF <= 0 {
+		return errors.New("amount must be positive")
+	}
+
+	if t.Nonce == 0 {
+		return errors.New("nonce must be positive")
+	}
+
+	switch t.Direction {
+	case NativeToFractal:
+		if t.SourceNetwork != NetworkDocufank ||
+			t.DestinationNetwork != NetworkFractal {
+			return errors.New("invalid native-to-fractal networks")
+		}
+
+	case FractalToNative:
+		if t.SourceNetwork != NetworkFractal ||
+			t.DestinationNetwork != NetworkDocufank {
+			return errors.New("invalid fractal-to-native networks")
+		}
+
+	default:
+		return errors.New("invalid bridge direction")
+	}
+
+	switch t.Status {
+	case StatusPending,
+		StatusLocked,
+		StatusProofVerified,
+		StatusMintPending,
+		StatusMinted,
+		StatusBurned,
+		StatusReleasePending,
+		StatusReleased,
+		StatusRejected,
+		StatusPaused:
+		return nil
+
+	default:
+		return errors.New("invalid bridge status")
+	}
+}
+
+========== internal\bridgev2\model_test.go ==========
+package bridgev2
+
+import "testing"
+
+func TestValidNativeToFractalTransfer(t *testing.T) {
+	transfer := Transfer{
+		ID:                 "test-transfer-001",
+		Nonce:              1,
+		Direction:          NativeToFractal,
+		Status:             StatusPending,
+		AmountDUF:          100000000,
+		SourceNetwork:      NetworkDocufank,
+		DestinationNetwork: NetworkFractal,
+	}
+
+	if err := transfer.Validate(); err != nil {
+		t.Fatalf("unexpected validation error: %v", err)
+	}
+}
+
+func TestRejectInvalidAmount(t *testing.T) {
+	transfer := Transfer{
+		ID:                 "test-transfer-002",
+		Nonce:              1,
+		Direction:          NativeToFractal,
+		Status:             StatusPending,
+		AmountDUF:          0,
+		SourceNetwork:      NetworkDocufank,
+		DestinationNetwork: NetworkFractal,
+	}
+
+	if err := transfer.Validate(); err == nil {
+		t.Fatal("expected invalid amount error")
+	}
+}
+
+func TestRejectWrongNetwork(t *testing.T) {
+	transfer := Transfer{
+		ID:                 "test-transfer-003",
+		Nonce:              1,
+		Direction:          NativeToFractal,
+		Status:             StatusPending,
+		AmountDUF:          100000000,
+		SourceNetwork:      NetworkFractal,
+		DestinationNetwork: NetworkDocufank,
+	}
+
+	if err := transfer.Validate(); err == nil {
+		t.Fatal("expected network mismatch error")
+	}
+}

@@ -1,0 +1,8 @@
+﻿Name,Region,Role,Host,SSHUser,SSHPort
+core-asia,Asia,core,
+core-europe,Europe,core,
+seed-asia,Asia,regional,
+seed-north-america,North America,regional,
+seed-south-america,South America,regional,
+seed-europe,Europe,regional,
+seed-oceania,Oceania,regional,
