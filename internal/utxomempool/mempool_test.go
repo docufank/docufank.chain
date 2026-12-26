@@ -295,3 +295,80 @@ func TestRemoveParentRemovesChildren(t *testing.T) {
 		t.Fatalf("expected empty mempool, got %d", pool.Len())
 	}
 }
+
+func TestAddDeepCopiesTransaction(t *testing.T) {
+	set := utxo.NewUTXOSet()
+	kp := createTestWallet(t)
+	outpoint := createFundingUTXO(t, set, kp, 100)
+
+	transaction := createSpendTransaction(
+		t,
+		outpoint,
+		kp.Private,
+		[]utxo.TxOutput{{
+			Value:   90,
+			Address: wallet.AddressFromPublic(kp.Public),
+		}},
+	)
+
+	expected := cloneTransaction(transaction)
+	pool := New()
+
+	if err := pool.Add(transaction, set); err != nil {
+		t.Fatal(err)
+	}
+
+	// Mutasi transaksi milik pemanggil setelah Add.
+	transaction.Inputs[0].Signature = "tampered"
+	transaction.Outputs[0].Value = 1
+
+	stored := pool.Snapshot()
+	if len(stored) != 1 {
+		t.Fatalf("expected 1 transaction, got %d", len(stored))
+	}
+
+	if stored[0].Inputs[0].Signature != expected.Inputs[0].Signature {
+		t.Fatal("mempool input was changed through caller transaction")
+	}
+
+	if stored[0].Outputs[0].Value != expected.Outputs[0].Value {
+		t.Fatal("mempool output was changed through caller transaction")
+	}
+}
+
+func TestSnapshotDeepCopiesTransaction(t *testing.T) {
+	set := utxo.NewUTXOSet()
+	kp := createTestWallet(t)
+	outpoint := createFundingUTXO(t, set, kp, 100)
+
+	transaction := createSpendTransaction(
+		t,
+		outpoint,
+		kp.Private,
+		[]utxo.TxOutput{{
+			Value:   90,
+			Address: wallet.AddressFromPublic(kp.Public),
+		}},
+	)
+
+	pool := New()
+	if err := pool.Add(transaction, set); err != nil {
+		t.Fatal(err)
+	}
+
+	expected := pool.Snapshot()
+
+	// Mutasi hasil Snapshot tidak boleh mengubah data internal.
+	snapshot := pool.Snapshot()
+	snapshot[0].Inputs[0].Signature = "tampered"
+	snapshot[0].Outputs[0].Value = 1
+
+	actual := pool.Snapshot()
+	if actual[0].Inputs[0].Signature != expected[0].Inputs[0].Signature {
+		t.Fatal("mempool input was changed through Snapshot")
+	}
+
+	if actual[0].Outputs[0].Value != expected[0].Outputs[0].Value {
+		t.Fatal("mempool output was changed through Snapshot")
+	}
+}
