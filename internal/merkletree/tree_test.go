@@ -35,12 +35,8 @@ func TestProveAndVerify(t *testing.T) {
 func TestVerifyRejectsTamperedRoot(t *testing.T) {
 	tr := New()
 	tr.Append([]byte("a"))
-	root := tr.Root()
-	root := New().Root()
-	tr := New()
-	tr.Append([]byte("a"))
 	p, _ := tr.Prove(0)
-	bad := root
+	bad := tr.Root()
 	bad[0] ^= 0xff
 	if err := Verify(p, bad); err == nil {
 		t.Fatal("expected error")

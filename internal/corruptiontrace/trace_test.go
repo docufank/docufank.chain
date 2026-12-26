@@ -52,9 +52,13 @@ t.Fatalf("addresses = %v", paths[0].Addresses)
 func TestFindPathsNoPath(t *testing.T) {
 g := NewGraph()
 g.AddTransfer(Transfer{From: "A", To: "B", Amount: 1, Timestamp: mustTime()})
-_, err := g.FindPaths("A", "Z", 10, 10)
+g.AddTransfer(Transfer{From: "C", To: "D", Amount: 1, Timestamp: mustTime()})
+_, err := g.FindPaths("A", "D", 10, 10)
 if !errors.Is(err, ErrNoPath) {
 t.Fatalf("expected no path, got %v", err)
+}
+}
+}
 }
 }
 
