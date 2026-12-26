@@ -454,3 +454,37 @@ Miner yang menemukan blok menerima reward bloknya.
 Reward miner lain tidak boleh dialihkan ke founder.
 
 V2 tetap dipertahankan tanpa perubahan konsensus.
+
+---
+
+## 16. Parameter V3 yang telah disetujui
+
+Status: APPROVED INITIAL PARAMETERS
+
+| Parameter | Nilai |
+|---|---|
+| PoW hash algorithm | SHA-256d |
+| Target block time | 600 seconds |
+| EVM compatibility | Ethereum Cancun |
+| Maximum block size | 4,194,304 bytes (4 MiB) |
+| Initial block subsidy | 50 DOCU |
+| Halving interval | 210,000 blocks |
+| Maximum supply | 21,000,000 DOCU |
+| Founder mining cap | 7,000,000 DOCU |
+| Public mining cap | 14,000,000 DOCU |
+| Genesis allocation | 0 DOCU |
+
+### 16.1 Parameters awaiting approval
+
+The following parameters are not finalized:
+
+- Difficulty retarget interval.
+- Difficulty adjustment formula and adjustment bounds.
+- Timestamp validation window.
+- EVM mainnet chain ID.
+- EVM testnet chain ID.
+- Native and EVM execution ordering.
+- Coinbase subsidy and transaction fee encoding.
+
+No implementation may silently assign permanent network identity
+or consensus values for these unresolved parameters.
