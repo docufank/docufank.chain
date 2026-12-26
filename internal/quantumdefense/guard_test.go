@@ -16,27 +16,41 @@ func TestObserveQuarantinesPeerAtThreshold(t *testing.T) {
 
 	for i := 0; i < 2; i++ {
 		decision, err := g.Observe("192.0.2.10:9000", ThreatMalformedMessage)
-		if err != nil || !decision.Allowed { t.Fatalf("event %d: decision=%+v err=%v", i, decision, err) }
+		if err != nil || !decision.Allowed {
+			t.Fatalf("event %d: decision=%+v err=%v", i, decision, err)
+		}
 	}
 	decision, err := g.Observe("192.0.2.10:9000", ThreatProtocolViolation)
-	if err != nil { t.Fatal(err) }
-	if decision.Allowed || decision.Reason != "quarantined" { t.Fatalf("expected quarantine, got %+v", decision) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decision.Allowed || decision.Reason != "quarantined" {
+		t.Fatalf("expected quarantine, got %+v", decision)
+	}
 	if active, until := g.IsQuarantined("192.0.2.10:9000"); !active || !until.Equal(now.Add(time.Minute)) {
 		t.Fatalf("expected active quarantine, active=%v until=%v", active, until)
 	}
 	decision, err = g.Observe("192.0.2.10:9000", ThreatInvalidSignature)
-	if err != nil || decision.Allowed { t.Fatalf("quarantined peer must be denied: %+v %v", decision, err) }
+	if err != nil || decision.Allowed {
+		t.Fatalf("quarantined peer must be denied: %+v %v", decision, err)
+	}
 
 	decoder := json.NewDecoder(bytes.NewReader(audit.Bytes()))
 	events := 0
 	for {
 		var event Event
 		err := decoder.Decode(&event)
-		if err == io.EOF { break }
-		if err != nil { t.Fatal(err) }
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
 		events++
 	}
-	if events != 4 { t.Fatalf("expected 4 audit events, got %d", events) }
+	if events != 4 {
+		t.Fatalf("expected 4 audit events, got %d", events)
+	}
 }
 
 func TestWindowExpiresAndPeerCanBeObservedAgain(t *testing.T) {
@@ -44,16 +58,24 @@ func TestWindowExpiresAndPeerCanBeObservedAgain(t *testing.T) {
 	now := time.Now().UTC()
 	g.now = func() time.Time { return now }
 	first, err := g.Observe("peer-a", ThreatExcessiveRequests)
-	if err != nil || !first.Allowed { t.Fatalf("first observation: %+v %v", first, err) }
+	if err != nil || !first.Allowed {
+		t.Fatalf("first observation: %+v %v", first, err)
+	}
 	now = now.Add(2 * time.Minute)
 	second, err := g.Observe("peer-a", ThreatExcessiveRequests)
-	if err != nil || !second.Allowed { t.Fatalf("window should reset: %+v %v", second, err) }
+	if err != nil || !second.Allowed {
+		t.Fatalf("window should reset: %+v %v", second, err)
+	}
 }
 
 func TestRejectsInvalidInput(t *testing.T) {
 	g := New(Config{}, nil)
-	if _, err := g.Observe("", ThreatMalformedMessage); err == nil { t.Fatal("expected empty peer error") }
-	if _, err := g.Observe("peer", ThreatClass("unknown")); err == nil { t.Fatal("expected threat class error") }
+	if _, err := g.Observe("", ThreatMalformedMessage); err == nil {
+		t.Fatal("expected empty peer error")
+	}
+	if _, err := g.Observe("peer", ThreatClass("unknown")); err == nil {
+		t.Fatal("expected threat class error")
+	}
 }
 
 func TestReleaseClearsQuarantineState(t *testing.T) {
@@ -61,6 +83,10 @@ func TestReleaseClearsQuarantineState(t *testing.T) {
 	if decision, err := g.Observe("peer-b", ThreatInvalidSignature); err != nil || decision.Allowed {
 		t.Fatalf("expected immediate quarantine: %+v %v", decision, err)
 	}
-	if !g.Release("peer-b") { t.Fatal("expected peer release") }
-	if active, _ := g.IsQuarantined("peer-b"); active { t.Fatal("peer remains quarantined") }
+	if !g.Release("peer-b") {
+		t.Fatal("expected peer release")
+	}
+	if active, _ := g.IsQuarantined("peer-b"); active {
+		t.Fatal("peer remains quarantined")
+	}
 }
