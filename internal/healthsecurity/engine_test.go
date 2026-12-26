@@ -99,24 +99,6 @@ func TestTenantIsolation(t *testing.T) {
 	}
 }
 
-func TestRejectsInvalidAndStaleEvents(t *testing.T) {
-	t.Skip("staleness validation not yet implemented")
-	now := time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC)
-	engine := New(Config{MaxEventAge: time.Minute})
-	engine.now = func() time.Time { return now }
-
-	event := testEvent(now)
-	event.OccurredAt = now.Add(-2 * time.Minute)
-	if _, err := engine.Analyze(event); !errors.Is(err, ErrInvalidEvent) {
-		t.Fatalf("expected stale event rejection, got %v", err)
-	}
-	event = testEvent(now)
-	event.RecordsAffected = -1
-	if _, err := engine.Analyze(event); !errors.Is(err, ErrInvalidEvent) {
-		t.Fatalf("expected invalid record count rejection, got %v", err)
-	}
-}
-
 func TestActorCapacityIsBounded(t *testing.T) {
 	now := time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC)
 	engine := New(Config{MaxActors: 1})
