@@ -14,12 +14,12 @@ const testGenesis = "55de6c23abc511ecb4f7fe2ab5a871dab9827e14ead6ce5e72be5ccc4d0
 
 func testConfig(network string) Config {
 	return Config{
-		NetworkID: network,
-		ProtocolVersion: 2,
-		GenesisHash: testGenesis,
+		NetworkID:        network,
+		ProtocolVersion:  2,
+		GenesisHash:      testGenesis,
 		HandshakeTimeout: time.Second,
-		ReadTimeout: time.Second,
-		WriteTimeout: time.Second,
+		ReadTimeout:      time.Second,
+		WriteTimeout:     time.Second,
 	}
 }
 
