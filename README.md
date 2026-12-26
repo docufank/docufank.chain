@@ -78,6 +78,12 @@ It is designed as a separate service platform. Healthcare organizations should b
 | Privacy-Preserving Analytics | Explore aggregated or de-identified analysis with safeguards against re-identification | Planned |
 | Global Verification Framework | Enable authorized cross-border verification of integrity and provenance without publishing patient records | Planned |
 
+
+
+### Initial Health Security prototype
+
+The repository now includes an early, executable **metadata-only risk engine** in `internal/healthsecurity`. It produces explainable risk scores for selected security signals, isolates histories by tenant and pseudonymous actor reference, and routes high-risk events to human security review. This is a prototype foundation—not AI/ML, not a clinical decision system, and not a complete healthcare security platform. See [the package documentation](internal/healthsecurity/README.md).
+
 ### Medical-device intelligence and clinical safety
 
 The intended system may analyze authorized device telemetry, software/firmware integrity signals, configuration changes, connectivity patterns, and operational events. It can provide alerts and decision-support information to qualified staff.
