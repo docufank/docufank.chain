@@ -1,0 +1,284 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="docufank is an independently developed blockchain project built with Go, featuring DOCU cryptocurrency, Proof of Work, cryptographic security and document authenticity verification.">
+<meta name="theme-color" content="#080d19">
+<title>docufank — Independent Blockchain Project</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #080d19;
+  --panel: #101a2c;
+  --text: #edf3ff;
+  --muted: #9aaac2;
+  --accent: #64e6c2;
+  --line: #263650;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Inter, Segoe UI, Arial, sans-serif;
+  line-height: 1.7;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.container { width: min(1080px, 90%); margin: auto; }
+header {
+  border-bottom: 1px solid var(--line);
+  padding: 20px 0;
+}
+nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.logo { font-size: 25px; font-weight: 800; letter-spacing: -1px; }
+nav a { margin-left: 18px; color: var(--muted); font-size: 14px; }
+.hero { padding: 105px 0 85px; }
+.eyebrow {
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 3px;
+  font-size: 12px;
+  font-weight: 700;
+}
+h1 { font-size: clamp(42px, 8vw, 76px); line-height: 1.08; margin: 18px 0; }
+h1 span { color: var(--accent); }
+.hero p { color: var(--muted); max-width: 720px; font-size: 18px; }
+.actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 30px; }
+.btn {
+  display: inline-block;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 12px 20px;
+  font-weight: 700;
+}
+.btn.primary { background: var(--accent); color: #07131a; }
+section { padding: 65px 0; border-top: 1px solid var(--line); }
+h2 { font-size: 30px; margin-top: 0; }
+.subtitle { color: var(--muted); max-width: 720px; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-top: 28px;
+}
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 23px;
+}
+.card h3 { margin-top: 0; }
+.card p { color: var(--muted); margin-bottom: 0; }
+.stat { color: var(--accent); font-size: 27px; font-weight: 800; }
+table { width: 100%; border-collapse: collapse; margin-top: 22px; }
+td {
+  padding: 14px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+td:first-child { color: var(--muted); width: 38%; }
+.hash {
+  overflow-wrap: anywhere;
+  font-family: Consolas, monospace;
+  font-size: 13px;
+}
+.notice {
+  border-left: 3px solid var(--accent);
+  background: var(--panel);
+  padding: 16px 20px;
+  color: var(--muted);
+  margin-top: 24px;
+}
+footer {
+  border-top: 1px solid var(--line);
+  padding: 30px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+@media(max-width:600px) {
+  .hero { padding: 70px 0; }
+  nav a { margin: 0 12px 0 0; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="container">
+    <nav>
+      <a class="logo" href="./">◈ docufank</a>
+      <div>
+        <a href="#about">About</a>
+        <a href="#technology">Technology</a>
+        <a href="#token">DOCU</a>
+        <a href="#resources">Resources</a>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="container">
+    <section class="hero" style="border:0">
+      <div class="eyebrow">Independent Blockchain Project</div>
+      <h1>Building trust<br>through <span>blockchain.</span></h1>
+      <p>
+        docufank is an independently developed blockchain implementation
+        built with Go. The project explores decentralized ledger architecture,
+        Proof of Work, cryptographic security, digital signatures and
+        document authenticity verification.
+      </p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/docufank/docufank.chain">
+          Explore GitHub
+        </a>
+        <a class="btn" href="#token">Discover DOCU</a>
+      </div>
+    </section>
+
+    <section id="about">
+      <h2>About docufank</h2>
+      <p class="subtitle">
+        An open-source blockchain project focused on transparent transaction
+        processing, verifiable blockchain data and cryptographic document
+        verification.
+      </p>
+      <div class="grid">
+        <div class="card">
+          <h3>Blockchain Core</h3>
+          <p>Block structure, SHA-256 hashing, chain validation and state management.</p>
+        </div>
+        <div class="card">
+          <h3>Proof of Work</h3>
+          <p>Mining, block validation and consensus mechanisms.</p>
+        </div>
+        <div class="card">
+          <h3>Digital Security</h3>
+          <p>Ed25519 signatures, wallet addresses and cryptographic verification.</p>
+        </div>
+        <div class="card">
+          <h3>Document Verification</h3>
+          <p>Document hashing, timestamp records and authenticity verification.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="technology">
+      <h2>Technology</h2>
+      <p class="subtitle">
+        The project is developed using Go and incorporates blockchain,
+        cryptographic and transaction-processing components.
+      </p>
+      <div class="grid">
+        <div class="card"><div class="stat">Go</div><p>Core implementation language</p></div>
+        <div class="card"><div class="stat">SHA-256</div><p>Cryptographic hashing</p></div>
+        <div class="card"><div class="stat">Ed25519</div><p>Digital signatures</p></div>
+        <div class="card"><div class="stat">PoW</div><p>Proof of Work consensus</p></div>
+      </div>
+    </section>
+
+    <section id="token">
+      <h2>DOCU Cryptocurrency</h2>
+      <p class="subtitle">
+        DOCU is the native cryptocurrency defined by the docufank V2 protocol.
+      </p>
+      <div class="grid">
+        <div class="card">
+          <p>Maximum Supply</p>
+          <div class="stat">21,000,000</div>
+          <p>DOCU</p>
+        </div>
+        <div class="card">
+          <p>Genesis Allocation</p>
+          <div class="stat">7,000,000</div>
+          <p>DOCU</p>
+        </div>
+        <div class="card">
+          <p>Mining Allocation</p>
+          <div class="stat">14,000,000</div>
+          <p>DOCU</p>
+        </div>
+      </div>
+      <table>
+        <tr><td>Project</td><td>docufank</td></tr>
+        <tr><td>Asset Name</td><td>DOCU</td></tr>
+        <tr><td>Blockchain</td><td>docufank V2</td></tr>
+        <tr><td>Consensus</td><td>Proof of Work</td></tr>
+        <tr><td>Smallest Unit</td><td>duf</td></tr>
+        <tr><td>Unit Conversion</td><td>1 DOCU = 100,000,000 duf</td></tr>
+        <tr><td>Initial Mining Subsidy</td><td>33.33333333 DOCU</td></tr>
+        <tr><td>Halving Interval</td><td>210,000 blocks</td></tr>
+      </table>
+      <div class="notice">
+        The figures above describe protocol supply and allocation parameters.
+        They are not a statement of market capitalization, circulating supply
+        or exchange liquidity.
+      </div>
+    </section>
+
+    <section id="genesis">
+      <h2>Genesis Verification</h2>
+      <p class="subtitle">
+        The docufank V2 Genesis block is recorded in the local verified
+        blockchain data.
+      </p>
+      <table>
+        <tr><td>Block Height</td><td>0</td></tr>
+        <tr><td>Genesis Hash</td><td class="hash">55de6c23abc511ecb4f7fe2ab5a871dab9827e14ead6ce5e72be5ccc4d062e85</td></tr>
+        <tr><td>Genesis Transaction</td><td class="hash">ba5cb5da7257853e1dffccbcdb21da7dd2ac8b6bfd468b9a3e6e4ac554a4baad</td></tr>
+        <tr><td>Verification</td><td>Genesis data verified locally</td></tr>
+      </table>
+      <div class="notice">
+        A publicly accessible blockchain explorer and public network endpoint
+        have not yet been announced. Local verification does not imply public
+        network availability.
+      </div>
+    </section>
+
+    <section id="resources">
+      <h2>Project Resources</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>Source Code</h3>
+          <p>Explore the project repository and development history.</p>
+          <p><a href="https://github.com/docufank/docufank.chain">GitHub Repository →</a></p>
+        </div>
+        <div class="card">
+          <h3>Protocol Documentation</h3>
+          <p>Read the separate V3 protocol design documentation.</p>
+          <p><a href="./PROTOCOL_V3.md">Read Protocol V3 →</a></p>
+        </div>
+        <div class="card">
+          <h3>Project Contact</h3>
+          <p>For project-related enquiries and communication.</p>
+          <p><a href="mailto:itresource8@gmail.com">itresource8@gmail.com</a></p>
+        </div>
+      </div>
+      <div class="notice">
+        Market status: DOCU does not currently have a verified public exchange
+        listing or confirmed trading price and volume.
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="container">
+    <strong>◈ docufank</strong>
+    <p>Independent open-source blockchain project.</p>
+    <p>Copyright © 2026 docufank. Project information is provided for
+    educational and informational purposes.</p>
+    <a href="https://github.com/docufank/docufank.chain">GitHub</a>
+  </div>
+</footer>
+
+</body>
+</html>
