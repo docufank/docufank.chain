@@ -219,7 +219,7 @@ func validateEvent(event Event) error {
 
 func validOpaqueRef(value string) bool {
 	value = strings.TrimSpace(value)
-	return value != "" && len(value) <= 128 && !strings.ContainsAny(value, " \\t\\r\\n")
+	return value != "" && len(value) <= 128 && !strings.ContainsAny(value, "\t\r\n")
 }
 
 func assess(events []Event, current Event, now time.Time, config Config) Assessment {
