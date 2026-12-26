@@ -1,6 +1,6 @@
 # docufank.chain
 
-**An Open-Source Blockchain Implementation Built with Go (Golang).**
+**An Open-Source Ecosystems Blockchain Implementation Built with Go (Golang).**
 
 docufank.chain is an independently developed educational blockchain implementation designed to explore and implement core blockchain architecture, including Proof of Work consensus, transaction processing, state management, wallet systems, cryptographic security, JSON-RPC APIs, and peer-to-peer (P2P) networking.
 
@@ -138,7 +138,7 @@ The main goals of docufank.chain are:
 
 ## Project Type
 
-**Solo Project | Open Source | Educational Blockchain Implementation**
+**Open Source | Educational Blockchain Implementation**
 
 ## License
 
