@@ -25,6 +25,7 @@ const (
 var (
 	ErrInvalidConfig = errors.New("p2pv2: invalid transport configuration")
 	ErrProtocol      = errors.New("p2pv2: protocol violation")
+	ErrQuarantined   = errors.New("p2pv2: peer is quarantined")
 )
 
 type Config struct {
@@ -106,6 +107,16 @@ func Handshake(ctx context.Context, conn net.Conn, config Config, local Hello) (
 		_ = conn.Close()
 		return nil, err
 	}
+	peer := conn.RemoteAddr().String()
+	if peer == "" {
+		peer = "unknown-peer"
+	}
+	if c.Guard != nil {
+		if quarantined, until := c.Guard.IsQuarantined(peer); quarantined {
+			_ = conn.Close()
+			return nil, fmt.Errorf("%w until %s", ErrQuarantined, until.UTC().Format(time.RFC3339))
+		}
+	}
 	local.NetworkID = c.NetworkID
 	local.ProtocolVersion = c.ProtocolVersion
 	local.GenesisHash = c.GenesisHash
@@ -130,10 +141,7 @@ func Handshake(ctx context.Context, conn net.Conn, config Config, local Hello) (
 		conn:   conn,
 		reader: bufio.NewReaderSize(conn, c.MaxMessageBytes+1),
 		config: c,
-		peer:   conn.RemoteAddr().String(),
-	}
-	if s.peer == "" {
-		s.peer = "unknown-peer"
+		peer:   peer,
 	}
 
 	// Write concurrently with the read: this supports full-duplex sockets and
@@ -258,15 +266,11 @@ func (s *Session) Send(messageType string, payload any) error {
 	if len(raw) > s.config.MaxMessageBytes {
 		return fmt.Errorf("%w: payload too large", ErrProtocol)
 	}
-	if err := s.writeRaw(Message{Type: messageType, Payload: raw}); err != nil {
-		s.observe(quantumdefense.ThreatProtocolViolation)
-		return err
-	}
-	return nil
+	return s.writeRaw(Message{Type: messageType, Payload: raw})
 }
 
 // Receive reads one bounded message. Malformed input is recorded with the
-// optional local Quantum Defense guard; callers should close on returned errors.
+// optional local Quantum Defense guard and closes the offending session.
 func (s *Session) Receive() (Message, error) {
 	if s == nil || s.conn == nil {
 		return Message{}, errors.New("p2pv2: session is closed")
@@ -275,6 +279,7 @@ func (s *Session) Receive() (Message, error) {
 	msg, err := s.readRaw()
 	if err != nil {
 		s.observe(quantumdefense.ThreatMalformedMessage)
+		_ = s.conn.Close()
 		return Message{}, err
 	}
 	return msg, nil
