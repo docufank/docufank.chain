@@ -1,4 +1,4 @@
-# Binaries
+﻿# Binaries
 *.exe
 *.exe~
 *.dll
@@ -21,54 +21,45 @@ go.work.sum
 # Dependencies
 # vendor/
 
-# Environment variables
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
+secrets/
+*.pem
+*.key
+*.seed
+*.keystore
+*.p12
+*.pfx
 
 # IDE and editor
 .idea/
 .vscode/
 
-# Local blockchain data
-chain.json
-mempool.json
-
-# Wallet and private keys
+# Wallets and private keys
 wallet.json
-keypair.json
-*.pem
-*.key
-
-# RPC test artifacts
-internal/rpc/test_*.json
-# Private wallet and blockchain runtime data
-wallet.json
-wallet.encrypted.json
 wallet*.json
+wallets/
 keypair.json
-chain.json
-mempool.json
+keypair*.json
+keystore/
 
-# Sensitive credentials
-.env
-.env.*
-*.pem
-*.key
+# Local blockchain runtime data
+chain.json
+chain*.json
+mempool.json
+mempool*.json
 
 # Local backups
 *.bak
 *.backup
 *.old
-
-# Local runtime data
-internal/rpc/test_*.json
-
-# JSON backups and local blockchain data
 *.backup.json
 *.bak.json
 *.old.json
-chain*.json
-mempool*.json
-wallet*.json
-keypair*.json
+backups/
+.docufank-backup/
+
+# RPC test artifacts
+internal/rpc/test_*.json
