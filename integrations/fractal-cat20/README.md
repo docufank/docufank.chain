@@ -1,19 +1,16 @@
-﻿# DOCUFANK on Fractal Bitcoin
+# DOCUFANK on Fractal Network
 
 Candidate protocol: CAT20.
 
 Desired token name: DOCUFANK.
 
-Network: Fractal Bitcoin.
+Network: Fractal Network.
 
 Official SDK:
 https://github.com/CATProtocol/cat-token-box
 
 Documentation:
 https://catprotocol.org/sdk/cat20/
-
-Explorer:
-https://mempool.fractalbitcoin.io/
 
 Token genesis must be deployed only after:
 - Token metadata is verified.

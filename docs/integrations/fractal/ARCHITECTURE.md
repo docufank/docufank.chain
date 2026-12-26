@@ -1,4 +1,4 @@
-﻿# docufank - Fractal Bitcoin Integration
+# docufank - Fractal Integration
 
 ## Project identity
 
