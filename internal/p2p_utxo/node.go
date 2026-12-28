@@ -597,7 +597,7 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 		if strictJSON(message.Payload, &incoming) != nil {
 			return false
 		}
-		return n.acceptBlock(p, incoming.Block)
+		return n.acceptBlock(p, incoming.Block) == nil
 
 	case "blocks":
 		if !n.isReady(p) {
@@ -703,48 +703,52 @@ func (n *Node) relayBlock(source *peer, block utxoblock.BlockV2) {
 
 // acceptBlock validates a live block by replaying the entire candidate chain
 // from the configured Genesis before it can become active.
-func (n *Node) acceptBlock(source *peer, block utxoblock.BlockV2) bool {
+func (n *Node) acceptBlock(source *peer, block utxoblock.BlockV2) error {
 	n.mu.Lock()
 	if n.db == nil || len(n.db.Blocks) == 0 {
 		n.mu.Unlock()
-		return false
+		return errors.New("local chain is unavailable")
 	}
 	for _, known := range n.db.Blocks {
 		if known.Hash == block.Hash {
 			n.mu.Unlock()
-			return true
+			return nil
 		}
 	}
 	tip := n.db.Blocks[len(n.db.Blocks)-1]
 	if block.Height != tip.Height+1 || block.PreviousHash != tip.Hash {
 		n.mu.Unlock()
 		// A block on another branch is resolved through full-chain sync.
-		return true
+		return nil
 	}
 	blocks := append(append([]utxoblock.BlockV2(nil), n.db.Blocks...), block)
 	candidate, err := storage.BuildDatabaseV2FromBlocks(blocks, n.rule)
 	if err != nil {
 		n.mu.Unlock()
-		return false
+		return fmt.Errorf("validate candidate block: %w", err)
 	}
 	oldWork, err := CumulativeWork(n.db.Blocks)
 	if err != nil {
 		n.mu.Unlock()
-		return false
+		return fmt.Errorf("calculate local cumulative work: %w", err)
 	}
 	newWork, err := CumulativeWork(candidate.Blocks)
-	if err != nil || newWork.Cmp(oldWork) <= 0 {
+	if err != nil {
 		n.mu.Unlock()
-		return false
+		return fmt.Errorf("calculate candidate cumulative work: %w", err)
+	}
+	if newWork.Cmp(oldWork) <= 0 {
+		n.mu.Unlock()
+		return errors.New("candidate block does not increase cumulative work")
 	}
 	state, err := storage.ReplayV2(candidate, n.rule)
 	if err != nil {
 		n.mu.Unlock()
-		return false
+		return fmt.Errorf("replay candidate chain: %w", err)
 	}
 	if err := storage.SaveV2(n.path, candidate); err != nil {
 		n.mu.Unlock()
-		return false
+		return fmt.Errorf("persist candidate chain: %w", err)
 	}
 	n.db = candidate
 	n.mu.Unlock()
@@ -754,7 +758,7 @@ func (n *Node) acceptBlock(source *peer, block utxoblock.BlockV2) bool {
 		_ = n.mempool.Add(transaction, state.UTXO)
 	}
 	n.relayBlock(source, block)
-	return true
+	return nil
 }
 
 func (n *Node) Height() uint64 {
