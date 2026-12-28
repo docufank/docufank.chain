@@ -343,6 +343,9 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 }
 
 func (n *Node) applyBlocks(blocks []utxoblock.BlockV2) (uint64, error) {
+	if n.rule == nil {
+		return 0, errors.New("consensus difficulty rule is required before accepting non-genesis blocks")
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 
