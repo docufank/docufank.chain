@@ -272,3 +272,60 @@ func waitForPeerCount(t *testing.T, node *Node, want int, timeout time.Duration)
 	}
 	t.Fatalf("peer count = %d, want %d", node.Peers(), want)
 }
+
+func TestPeerDiscoveryGossipsKnownSeed(t *testing.T) {
+	db, err := storage.NewDatabaseV2()
+	if err != nil {
+		t.Fatal(err)
+	}
+	newNode := func(name string) *Node {
+		t.Helper()
+		node, err := NewNode(db, filepath.Join(t.TempDir(), name+".json"), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return node
+	}
+
+	seed := newNode("seed")
+	bootstrap := newNode("bootstrap")
+	joining := newNode("joining")
+	defer seed.Close()
+	defer bootstrap.Close()
+	defer joining.Close()
+
+	if err := seed.Listen("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	seed.peersMu.Lock()
+	seedAddress := seed.listener.Addr().String()
+	seed.peersMu.Unlock()
+
+	if err := bootstrap.Listen("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	bootstrap.peersMu.Lock()
+	bootstrapAddress := bootstrap.listener.Addr().String()
+	bootstrap.peersMu.Unlock()
+
+	if err := bootstrap.AddSeed(seedAddress); err != nil {
+		t.Fatal(err)
+	}
+	waitForPeerCount(t, bootstrap, 1, 5*time.Second)
+
+	if err := joining.Listen("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := joining.Connect(bootstrapAddress); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(8 * time.Second)
+	for time.Now().Before(deadline) {
+		if joining.Peers() >= 2 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("peer discovery did not connect joining node to advertised seed; peers=%d", joining.Peers())
+}
