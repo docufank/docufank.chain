@@ -8,7 +8,7 @@ declare global {
   }
 }
 
-const SNAP_ID = 'local:http://localhost:8080';
+const SNAP_ID = 'local:http://localhost:8081';
 const statusNode = document.querySelector<HTMLSpanElement>('#status')!;
 const addressNode = document.querySelector<HTMLElement>('#address')!;
 const publicKeyNode = document.querySelector<HTMLElement>('#public-key')!;
