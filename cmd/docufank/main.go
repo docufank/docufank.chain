@@ -73,7 +73,7 @@ func buildState(c *chain.Chain) *state.State {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Println("Usage: docufank <wallet|add|verify|list|balance|state|tx|mempool|mine|fund> [args]")
+		fmt.Println("Usage: docufank <wallet|add|verify|list|balance|state|tx|mempool|mine|fund|init-v2|balance-v2|serve-v2> [args]")
 		return
 	}
 
@@ -83,6 +83,8 @@ func main() {
 
 	case "balance-v2":
 		runV2Balance(os.Args[2:])
+	case "serve-v2":
+		runV2Node(os.Args[2:])
 	case "wallet":
 		handleWallet(os.Args[2:])
 
