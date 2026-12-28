@@ -496,13 +496,21 @@ func (n *Node) applyBlocks(blocks []utxoblock.BlockV2) (uint64, error) {
 		return candidate.UTXOs[i].OutPoint.Index < candidate.UTXOs[j].OutPoint.Index
 	})
 
-	if _, err := storage.ReplayV2(&candidate, n.rule); err != nil {
+	verifiedState, err := storage.ReplayV2(&candidate, n.rule)
+	if err != nil {
 		return 0, fmt.Errorf("candidate chain replay failed: %w", err)
 	}
 	if err := storage.SaveV2(n.path, &candidate); err != nil {
 		return 0, fmt.Errorf("persist verified candidate chain: %w", err)
 	}
 	n.db = &candidate
+
+	// A confirmed block may spend inputs used by pending transactions.
+	// Re-admit each pending transaction against the new canonical UTXO set.
+	pending := n.mempool.Drain()
+	for _, transaction := range pending {
+		_ = n.mempool.Add(transaction, verifiedState.UTXO)
+	}
 	return uint64(len(candidate.Blocks)), nil
 }
 
