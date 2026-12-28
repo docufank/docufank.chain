@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/docufank/docufank.chain/internal/storage"
 	"github.com/docufank/docufank.chain/internal/monetary"
+	"github.com/docufank/docufank.chain/internal/storage"
 	"github.com/docufank/docufank.chain/internal/utxo"
 	"github.com/docufank/docufank.chain/internal/utxoblock"
 	"github.com/docufank/docufank.chain/internal/utxomempool"
