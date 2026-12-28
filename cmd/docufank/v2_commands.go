@@ -19,8 +19,12 @@ const founderV2Address = "df19ae828a3ae5cfa28ec9db63d9048fadd9fd1916f"
 
 // runV2Init membuat database V2 baru dari Genesis.
 // Database yang sudah ada tidak akan ditimpa.
-func runV2Init() {
-	db, err := storage.InitializeV2(chainV2File)
+func runV2Init(args []string) {
+	databasePath := chainV2File
+	if len(args) > 0 && args[0] != "" {
+		databasePath = args[0]
+	}
+	db, err := storage.InitializeV2(databasePath)
 	if err != nil {
 		if err == storage.ErrV2FileExists {
 			fmt.Println("Database V2 sudah ada. Tidak ada saldo yang ditambahkan ulang.")
@@ -33,7 +37,7 @@ func runV2Init() {
 	}
 
 	fmt.Println("Genesis V2 berhasil dibuat.")
-	fmt.Println("Database       :", chainV2File)
+	fmt.Println("Database       :", databasePath)
 	fmt.Println("Genesis hash   :", db.GenesisHash)
 	fmt.Println("Founder address:", founderV2Address)
 	fmt.Println("Total issued   :", db.TotalIssued, "duf")
@@ -41,7 +45,7 @@ func runV2Init() {
 	fmt.Println("UTXO count     :", len(db.UTXOs))
 	fmt.Println()
 	fmt.Println("Periksa saldo dengan:")
-	fmt.Println("go run ./cmd/docufank balance-v2", founderV2Address)
+	fmt.Println("go run ./cmd/docufank balance-v2", founderV2Address, "(default database)")
 }
 
 // runV2Balance membaca saldo dari UTXO database V2.
@@ -107,9 +111,13 @@ func runV2Node(args []string) {
 	if len(args) > 0 && args[0] != "" {
 		listenAddress = args[0]
 	}
+	databasePath := chainV2File
+	if len(args) > 2 && args[2] != "" {
+		databasePath = args[2]
+	}
 
 	db, _, err := storage.LoadV2Verified(
-		chainV2File,
+		databasePath,
 		storage.ConsensusDifficultyRuleV2,
 	)
 	if err != nil {
@@ -118,7 +126,7 @@ func runV2Node(args []string) {
 		return
 	}
 
-	node, err := p2p_utxo.NewNode(db, chainV2File, storage.ConsensusDifficultyRuleV2)
+	node, err := p2p_utxo.NewNode(db, databasePath, storage.ConsensusDifficultyRuleV2)
 	if err != nil {
 		fmt.Println("Gagal membuat node P2P V2:", err)
 		return
@@ -145,6 +153,7 @@ func runV2Node(args []string) {
 
 	fmt.Println("docufank UTXO V2 P2P node aktif.")
 	fmt.Println("Listen address :", listenAddress)
+	fmt.Println("Database       :", databasePath)
 	fmt.Println("Genesis hash   :", db.GenesisHash)
 	fmt.Println("Block height   :", node.Height())
 	fmt.Println("Known peers    :", node.Peers())
