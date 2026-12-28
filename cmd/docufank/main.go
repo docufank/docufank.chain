@@ -79,7 +79,7 @@ func main() {
 
 	switch os.Args[1] {
 	case "init-v2":
-		runV2Init()
+		runV2Init(os.Args[2:])
 
 	case "balance-v2":
 		runV2Balance(os.Args[2:])
