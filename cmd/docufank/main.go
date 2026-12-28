@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"strconv"\n\t"strings"
+	"strconv"
+	"strings"
 
 	"github.com/docufank/docufank.chain/internal/chain"
 	"github.com/docufank/docufank.chain/internal/doc"
