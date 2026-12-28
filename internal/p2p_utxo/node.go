@@ -253,6 +253,26 @@ func (n *Node) isReady(p *peer) bool {
 	return p.versionSeen && p.ackSeen
 }
 
+func validateRemoteVersion(remote VersionPayload) error {
+	if remote.NetworkID != NetworkID {
+		return errors.New("peer belongs to another network")
+	}
+	if remote.GenesisHash != utxoblock.GenesisHashV2 {
+		return errors.New("peer has a different genesis")
+	}
+	if remote.ProtocolVersion < MinProtocolVersion ||
+		remote.MinProtocolVersion > ProtocolVersion ||
+		remote.ProtocolVersion < remote.MinProtocolVersion ||
+		remote.MinProtocolVersion == 0 {
+		return errors.New("peer protocol versions are incompatible")
+	}
+	// Height zero is valid: a fresh node contains only Genesis.
+	if remote.Tip == "" || len(remote.Tip) != 64 {
+		return errors.New("peer tip hash is invalid")
+	}
+	return nil
+}
+
 func (n *Node) handleMessage(p *peer, message Message) bool {
 	switch message.Type {
 	case "version":
@@ -263,11 +283,7 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 		if remote.NetworkID != NetworkID || remote.GenesisHash != utxoblock.GenesisHashV2 {
 			return false
 		}
-		if remote.ProtocolVersion < MinProtocolVersion ||
-			remote.MinProtocolVersion > ProtocolVersion ||
-			remote.ProtocolVersion < remote.MinProtocolVersion ||
-			remote.MinProtocolVersion == 0 ||
-			remote.Height == 0 || remote.Tip == "" {
+		if err := validateRemoteVersion(remote); err != nil {
 			return false
 		}
 		p.mu.Lock()
