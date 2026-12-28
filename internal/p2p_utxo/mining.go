@@ -111,8 +111,8 @@ func (n *Node) MineBlock(ctx context.Context, minerAddress string) (*utxoblock.B
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if !n.acceptBlock(nil, *block) {
-		return nil, errors.New("mined block failed local consensus acceptance or persistence")
+	if err := n.acceptBlock(nil, *block); err != nil {
+		return nil, fmt.Errorf("mined block failed local consensus acceptance or persistence: %w", err)
 	}
 	return block, nil
 }
