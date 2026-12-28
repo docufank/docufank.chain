@@ -224,10 +224,23 @@ func (n *Node) reconnectSeed(address string) {
 }
 
 func (n *Node) peerAddressSnapshot() []string {
+	known := make(map[string]struct{})
 	n.seedMu.Lock()
-	defer n.seedMu.Unlock()
-	addresses := make([]string, 0, len(n.seeds))
 	for address := range n.seeds {
+		known[address] = struct{}{}
+	}
+	n.seedMu.Unlock()
+
+	n.peersMu.Lock()
+	for address := range n.peers {
+		if validatePeerAddress(address) == nil {
+			known[address] = struct{}{}
+		}
+	}
+	n.peersMu.Unlock()
+
+	addresses := make([]string, 0, len(known))
+	for address := range known {
 		addresses = append(addresses, address)
 	}
 	sort.Strings(addresses)
