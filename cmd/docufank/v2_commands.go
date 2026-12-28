@@ -7,8 +7,8 @@ import (
 	"os"
 	"os/signal"
 	"strings"
-	"time"
 	"syscall"
+	"time"
 
 	"github.com/docufank/docufank.chain/internal/p2p_utxo"
 	"github.com/docufank/docufank.chain/internal/storage"
@@ -99,7 +99,6 @@ func runV2Balance(args []string) {
 		fmt.Println("STATUS: Founder Genesis allocation 7,000,000 DOCU terverifikasi.")
 	}
 }
-
 
 // runV2Mine starts a short-lived P2P node, mines one V2 block to the
 // explicitly supplied payout address, and broadcasts it to ready peers.
