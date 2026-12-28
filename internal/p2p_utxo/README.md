@@ -1,54 +1,63 @@
-# UTXO V2 P2P foundation
+# docufank UTXO V2 P2P
 
-This package is a separate P2P transport foundation for the UTXO V2 ledger. It deliberately does not replace or silently change the legacy account-chain P2P package.
+This package runs a separate Genesis-bound TCP P2P network for the UTXO V2 ledger. It does not replace or modify the legacy account-chain P2P package.
 
 ## Network identity
 
-The version handshake binds peers to all of:
-- network ID: `docufank-utxo-v2-mainnet`
-- protocol version range
-- exact V2 Genesis hash: `55de6c23abc511ecb4f7fe2ab5a871dab9827e14ead6ce5e72be5ccc4d062e85`
+The version handshake binds peers to:
+- Network ID: `docufank-utxo-v2-mainnet`
+- Compatible protocol version range
+- Exact V2 Genesis hash: `55de6c23abc511ecb4f7fe2ab5a871dab9827e14ead6ce5e72be5ccc4d062e85`
 
-A peer is rejected before block synchronization if its network ID, protocol range, or Genesis fingerprint differs.
+A fresh Genesis-only node (height 0) is a valid peer. A mismatched network or Genesis is rejected.
 
-## Current implementation
+## Implemented in this branch
 
-- bounded TCP peer count and JSON line size
-- read/write/handshake deadlines
-- strict JSON decoding (unknown fields and trailing values rejected)
-- handshake and verack state checks
-- sequential block batch download using tip heights (not block counts)
-- explicit continuation request after every batch, including short final batches, followed by `syncdone`
-- each received block is checked with the configured V2 difficulty rule and UTXO consensus validator
-- local chain is fully replayed from Genesis before accepting peer data
-- every candidate batch is replayed from Genesis and persisted through atomic `storage.SaveV2` only after verification
-- replay rebuilds the UTXO set and issuance counters from the canonical Genesis, then compares the rebuilt state with the stored database snapshot
+- Bounded TCP peer count, message size, and in-flight full-chain sync size.
+- Handshake, verack, strict JSON decoding, and read/write deadlines.
+- Correct tip-height reporting (Genesis is height 0).
+- Full Genesis-first block download in batches; short final batches are followed by an explicit `syncdone`.
+- Full candidate-chain reconstruction and UTXO/supply replay before activation.
+- Cumulative-work calculation using the protocol's hexadecimal leading-zero difficulty.
+- Fork detection by comparing peer tip hashes, including equal-height divergent tips.
+- Reorganization only when a fully replay-validated candidate has strictly greater cumulative work. Equal-work candidates do not replace the active chain.
+- UTXO mempool admission, duplicate/double-spend rejection through the existing mempool validator, and transaction relay to ready peers.
+- Mempool revalidation after a chain update.
+- Bounded peer address exchange, configured seed peers, and exponential reconnect attempts.
+- Executable command `serve-v2`, separate from legacy `serve`.
+- Multi-node tests for a higher-work fork reorganization and transaction relay.
 
-## Important limitations — not mainnet-ready
+## Start a local node
 
-This is an initial transport/synchronization foundation, not a complete public network:
-- no headers-first protocol or cumulative-work fork choice
-- no fork discovery, chain reorganization, or rollback
-- no transaction inventory/relay or UTXO mempool integration
-- no peer discovery, seed list, address gossip, or reconnect manager
-- no authenticated/encrypted transport, per-IP quotas, rate limiting, or peer ban scoring
-- no RPC/CLI activation; the existing `serve` command remains on legacy account-chain P2P
-- no V3 consensus activation or V3 block validation
+Initialize a new V2 database only if one does not already exist:
 
-Do not expose this listener to the public internet or advertise a mainnet launch based on this package. It must pass multi-node integration, race, fuzz, adversarial peer, fork/reorg, and independent security review first.
-
-## Example integration (future operator command)
-
-The intended constructor is:
-
-```go
-node, err := p2p_utxo.NewNode(db, "data/chain-v2.json", storage.ConsensusDifficultyRuleV2)
-if err != nil {
-    return err
-}
-if err := node.Listen(":19333"); err != nil {
-    return err
-}
+```bash
+go run ./cmd/docufank init-v2
 ```
 
-The database must first be loaded and fully verified using `storage.LoadV2Verified`. Do not pass the legacy `chain.json` database to this package.
+Start a node listening on TCP port 18334:
+
+```bash
+go run ./cmd/docufank serve-v2 :18334
+```
+
+Start a second node and connect it to the first:
+
+```bash
+go run ./cmd/docufank serve-v2 :18335 127.0.0.1:18334
+```
+
+The node refuses to start if the local V2 chain cannot pass full replay verification. Do not point it at the legacy `chain.json` database.
+
+## Remaining production blockers
+
+This is an integration/test foundation, not a public-mainnet launch:
+- The current V2 difficulty rule remains fixed at difficulty 2; no dynamic difficulty adjustment is introduced here.
+- Full-chain sync is used instead of a headers-first/locator protocol and is capped at 100,000 blocks per peer sync.
+- TCP peers are not authenticated and transport is not encrypted.
+- Per-IP quotas, rate limiting, peer scoring/ban policy, and DoS hardening remain incomplete.
+- The UTXO mempool is in-memory; durable mempool persistence and a public transaction-submission RPC are not yet provided.
+- The CLI starts the P2P listener, but production service supervision, metrics, backups, and multi-region deployment are not configured.
+- V3 consensus activation, V3 mining rules, and V3 validation/replay are separate work and are not activated by this V2 node.
+
+Keep the listener on localhost or a trusted private test network until the remaining security work and independent review are complete. A green CI run is not proof of a live public network.
