@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/docufank/docufank.chain/internal/storage"
+	"github.com/docufank/docufank.chain/internal/utxo"
 	"github.com/docufank/docufank.chain/internal/utxoblock"
+	"github.com/docufank/docufank.chain/internal/utxomempool"
 )
 
 const (
@@ -64,6 +66,7 @@ type Node struct {
 	db       *storage.DatabaseV2
 	path     string
 	rule     storage.DifficultyRuleV2
+	mempool  *utxomempool.Mempool
 	peersMu  sync.Mutex
 	peers    map[string]*peer
 	listener net.Listener
@@ -82,7 +85,13 @@ func NewNode(db *storage.DatabaseV2, databasePath string, rule storage.Difficult
 	if _, err := storage.ReplayV2(db, rule); err != nil {
 		return nil, fmt.Errorf("refuse to start node with unverified chain: %w", err)
 	}
-	return &Node{db: db, path: databasePath, rule: rule, peers: make(map[string]*peer)}, nil
+	return &Node{
+		db:      db,
+		path:    databasePath,
+		rule:    rule,
+		peers:   make(map[string]*peer),
+		mempool: utxomempool.New(),
+	}, nil
 }
 
 func (n *Node) version() (VersionPayload, error) {
@@ -273,6 +282,45 @@ func validateRemoteVersion(remote VersionPayload) error {
 	return nil
 }
 
+// Mempool returns the node's thread-safe UTXO transaction pool.
+func (n *Node) Mempool() *utxomempool.Mempool {
+	return n.mempool
+}
+
+// BroadcastTransaction validates a transaction against the replayed local
+// UTXO state, adds it to the mempool, and relays it to connected peers.
+func (n *Node) BroadcastTransaction(transaction utxo.Transaction) error {
+	n.mu.RLock()
+	if n.db == nil {
+		n.mu.RUnlock()
+		return errors.New("local UTXO chain is unavailable")
+	}
+	state, err := storage.ReplayV2(n.db, n.rule)
+	n.mu.RUnlock()
+	if err != nil {
+		return fmt.Errorf("replay local chain before mempool admission: %w", err)
+	}
+	if err := n.mempool.Add(transaction, state.UTXO); err != nil {
+		return err
+	}
+	n.relayTransaction(nil, transaction)
+	return nil
+}
+
+func (n *Node) relayTransaction(source *peer, transaction utxo.Transaction) {
+	n.peersMu.Lock()
+	peers := make([]*peer, 0, len(n.peers))
+	for _, candidate := range n.peers {
+		if candidate != source && n.isReady(candidate) {
+			peers = append(peers, candidate)
+		}
+	}
+	n.peersMu.Unlock()
+	for _, candidate := range peers {
+		_ = n.send(candidate, "tx", transaction)
+	}
+}
+
 func (n *Node) handleMessage(p *peer, message Message) bool {
 	switch message.Type {
 	case "version":
@@ -351,6 +399,33 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 			Complete bool `json:"complete"`
 		}
 		return n.isReady(p) && strictJSON(message.Payload, &done) == nil && done.Complete
+
+	case "tx":
+		if !n.isReady(p) {
+			return false
+		}
+		var transaction utxo.Transaction
+		if strictJSON(message.Payload, &transaction) != nil {
+			return false
+		}
+		txID, err := transaction.ID()
+		if err != nil {
+			return false
+		}
+		if n.mempool.Has(txID) {
+			return true
+		}
+		n.mu.RLock()
+		state, replayErr := storage.ReplayV2(n.db, n.rule)
+		n.mu.RUnlock()
+		if replayErr != nil {
+			return false
+		}
+		if err := n.mempool.Add(transaction, state.UTXO); err != nil {
+			return false
+		}
+		n.relayTransaction(p, transaction)
+		return true
 
 	case "blocks":
 		if !n.isReady(p) {
