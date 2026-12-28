@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/docufank/docufank.chain/internal/p2p_utxo"
 	"github.com/docufank/docufank.chain/internal/storage"
@@ -97,6 +98,73 @@ func runV2Balance(args []string) {
 	if address == founderV2Address && total == 700000000000000 {
 		fmt.Println("STATUS: Founder Genesis allocation 7,000,000 DOCU terverifikasi.")
 	}
+}
+
+
+// runV2Mine starts a short-lived P2P node, mines one V2 block to the
+// explicitly supplied payout address, and broadcasts it to ready peers.
+func runV2Mine(args []string) {
+	if len(args) < 1 || strings.TrimSpace(args[0]) == "" {
+		fmt.Println("Usage: docufank mine-v2 <miner-address> [database-path] [listen-address] [seed-host:port,...]")
+		return
+	}
+	minerAddress := strings.TrimSpace(args[0])
+	databasePath := chainV2File
+	listenAddress := ":18334"
+	if len(args) > 1 && args[1] != "" {
+		databasePath = args[1]
+	}
+	if len(args) > 2 && args[2] != "" {
+		listenAddress = args[2]
+	}
+
+	db, _, err := storage.LoadV2Verified(databasePath, storage.ConsensusDifficultyRuleV2)
+	if err != nil {
+		fmt.Println("Gagal memuat blockchain V2 terverifikasi:", err)
+		return
+	}
+	node, err := p2p_utxo.NewNode(db, databasePath, storage.ConsensusDifficultyRuleV2)
+	if err != nil {
+		fmt.Println("Gagal membuat node mining V2:", err)
+		return
+	}
+	defer node.Close()
+	if err := node.Listen(listenAddress); err != nil {
+		fmt.Println("Gagal membuka listener P2P V2:", err)
+		return
+	}
+	if len(args) > 3 && strings.TrimSpace(args[3]) != "" {
+		for _, seed := range strings.Split(args[3], ",") {
+			seed = strings.TrimSpace(seed)
+			if seed == "" {
+				continue
+			}
+			if err := node.AddSeed(seed); err != nil {
+				fmt.Println("Seed peer ditolak:", seed, err)
+				return
+			}
+		}
+		deadline := time.Now().Add(15 * time.Second)
+		for node.Peers() == 0 && time.Now().Before(deadline) {
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	block, err := node.MineOnce(minerAddress)
+	if err != nil {
+		fmt.Println("Mining V2 gagal:", err)
+		return
+	}
+	fmt.Println("Blok V2 berhasil ditambang dan disimpan.")
+	fmt.Println("Height       :", block.Height)
+	fmt.Println("Block hash   :", block.Hash)
+	fmt.Println("Miner payout :", minerAddress)
+	fmt.Println("Difficulty   :", block.Difficulty)
+	fmt.Println("Peers ready  :", node.Peers())
+	fmt.Println("Database     :", databasePath)
+	if node.Peers() == 0 {
+		fmt.Println("PERINGATAN: blok tersimpan lokal; belum ada peer siap untuk menerima relay.")
+	}
+	time.Sleep(500 * time.Millisecond)
 }
 
 func v2CommandExists() bool {
