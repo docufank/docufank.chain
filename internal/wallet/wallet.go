@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"time"
 
 	"github.com/docufank/docufank.chain/internal/crypto"
 )
@@ -261,11 +263,11 @@ func SaveEncryptedReplace(path string, w *Wallet, password []byte) error {
 		return fmt.Errorf("wallet destination is not a regular file")
 	}
 
-	backupPath := path + ".bak"
-
-	// Jangan menimpa backup sebelumnya.
+	// Setiap pembaruan memakai nama backup unik agar penyimpanan berikutnya
+	// tidak terhenti hanya karena backup dari pembaruan sebelumnya masih ada.
+	backupPath := path + ".bak." + strconv.FormatInt(time.Now().UTC().UnixNano(), 10)
 	if _, err := os.Lstat(backupPath); err == nil {
-		return fmt.Errorf("wallet backup already exists: %s", backupPath)
+		return fmt.Errorf("wallet backup path collision: %s", backupPath)
 	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("inspect wallet backup: %w", err)
 	}
