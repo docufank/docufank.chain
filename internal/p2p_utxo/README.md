@@ -22,6 +22,7 @@ A peer is rejected before block synchronization if its network ID, protocol rang
 - each received block is checked with the configured V2 difficulty rule and UTXO consensus validator
 - local chain is fully replayed from Genesis before accepting peer data
 - every candidate batch is replayed from Genesis and persisted through atomic `storage.SaveV2` only after verification
+- replay rebuilds the UTXO set and issuance counters from the canonical Genesis, then compares the rebuilt state with the stored database snapshot
 
 ## Important limitations — not mainnet-ready
 
