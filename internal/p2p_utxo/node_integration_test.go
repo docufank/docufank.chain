@@ -5,13 +5,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/docufank/docufank.chain/internal/crypto"
 	"github.com/docufank/docufank.chain/internal/monetary"
 	"github.com/docufank/docufank.chain/internal/storage"
 	"github.com/docufank/docufank.chain/internal/utxo"
 	"github.com/docufank/docufank.chain/internal/utxoblock"
+	"github.com/docufank/docufank.chain/internal/wallet"
 )
 
 func buildTestChain(t *testing.T, count int, timestampOffset int64) *storage.DatabaseV2 {
+	return buildTestChainToAddress(t, count, timestampOffset, utxoblock.GenesisWalletAddress)
+}
+
+func buildTestChainToAddress(t *testing.T, count int, timestampOffset int64, minerAddress string) *storage.DatabaseV2 {
 	t.Helper()
 	genesisDB, err := storage.NewDatabaseV2()
 	if err != nil {
@@ -29,7 +35,7 @@ func buildTestChain(t *testing.T, count int, timestampOffset int64) *storage.Dat
 			Inputs:   []utxo.TxInput{},
 			Outputs: []utxo.TxOutput{{
 				Value:   reward,
-				Address: utxoblock.GenesisWalletAddress,
+				Address: minerAddress,
 			}},
 		}
 		previous := blocks[len(blocks)-1]
@@ -116,5 +122,80 @@ func TestTwoNodesSynchronizeAndReorganizeToHigherWork(t *testing.T) {
 	if verified.Blocks[1].Hash != serverChain.Blocks[1].Hash ||
 		verified.Blocks[2].Hash != serverChain.Blocks[2].Hash {
 		t.Fatal("client did not reorganize to the higher-work peer chain")
+	}
+}
+
+func TestTransactionRelayBetweenTwoNodes(t *testing.T) {
+	keyPair, err := crypto.GenerateKeyPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := wallet.AddressFromPublic(keyPair.Public)
+	sharedChain := buildTestChainToAddress(t, 1, 0, address)
+	coinbaseID, err := sharedChain.Blocks[1].Transactions[0].ID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	transaction := utxo.Transaction{
+		Version: 1,
+		Inputs: []utxo.TxInput{{
+			PreviousOutPoint: utxo.OutPoint{TxID: coinbaseID, Index: 0},
+		}},
+		Outputs: []utxo.TxOutput{{
+			Value:   sharedChain.Blocks[1].Transactions[0].Outputs[0].Value - 1,
+			Address: address,
+		}},
+	}
+	if err := transaction.SignInput(0, keyPair.Private); err != nil {
+		t.Fatal(err)
+	}
+	txID, err := transaction.ID()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	serverPath := filepath.Join(t.TempDir(), "relay-server.json")
+	clientPath := filepath.Join(t.TempDir(), "relay-client.json")
+	if err := storage.SaveV2(serverPath, sharedChain); err != nil {
+		t.Fatal(err)
+	}
+	if err := storage.SaveV2(clientPath, sharedChain); err != nil {
+		t.Fatal(err)
+	}
+	server, err := NewNode(sharedChain, serverPath, storage.ConsensusDifficultyRuleV2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := NewNode(sharedChain, clientPath, storage.ConsensusDifficultyRuleV2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	defer client.Close()
+
+	if err := server.Listen("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	server.peersMu.Lock()
+	address = server.listener.Addr().String()
+	server.peersMu.Unlock()
+	if err := client.Connect(address); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && (server.Peers() != 1 || client.Peers() != 1) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := client.BroadcastTransaction(transaction); err != nil {
+		t.Fatalf("broadcast transaction: %v", err)
+	}
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && !server.Mempool().Has(txID) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !server.Mempool().Has(txID) {
+		t.Fatal("remote node did not accept relayed UTXO transaction")
 	}
 }
