@@ -17,9 +17,11 @@ A peer is rejected before block synchronization if its network ID, protocol rang
 - read/write/handshake deadlines
 - strict JSON decoding (unknown fields and trailing values rejected)
 - handshake and verack state checks
-- sequential block batch download
+- sequential block batch download using tip heights (not block counts)
+- explicit continuation request after every batch, including short final batches, followed by `syncdone`
 - each received block is checked with the configured V2 difficulty rule and UTXO consensus validator
-- candidate chain is replayed from Genesis and persisted through atomic `storage.SaveV2` only after verification
+- local chain is fully replayed from Genesis before accepting peer data
+- every candidate batch is replayed from Genesis and persisted through atomic `storage.SaveV2` only after verification
 
 ## Important limitations — not mainnet-ready
 
