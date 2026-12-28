@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/docufank/docufank.chain/internal/storage"
+	"github.com/docufank/docufank.chain/internal/monetary"
 	"github.com/docufank/docufank.chain/internal/utxo"
 	"github.com/docufank/docufank.chain/internal/utxoblock"
 	"github.com/docufank/docufank.chain/internal/utxomempool"
@@ -55,6 +56,10 @@ type GetBlocksPayload struct {
 
 type BlocksPayload struct {
 	Blocks []utxoblock.BlockV2 `json:"blocks"`
+}
+
+type BlockPayload struct {
+	Block utxoblock.BlockV2 `json:"block"`
 }
 
 type peer struct {
@@ -590,6 +595,16 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 		n.relayTransaction(p, transaction)
 		return true
 
+	case "block":
+		if !n.isReady(p) {
+			return false
+		}
+		var incoming BlockPayload
+		if strictJSON(message.Payload, &incoming) != nil {
+			return false
+		}
+		return n.acceptBlock(p, incoming.Block)
+
 	case "blocks":
 		if !n.isReady(p) {
 			return false
@@ -675,6 +690,77 @@ func (n *Node) completeSync(p *peer) bool {
 	for _, transaction := range pending {
 		_ = n.mempool.Add(transaction, verifiedState.UTXO)
 	}
+	return true
+}
+
+
+func (n *Node) relayBlock(source *peer, block utxoblock.BlockV2) {
+	n.peersMu.Lock()
+	peers := make([]*peer, 0, len(n.peers))
+	for _, candidate := range n.peers {
+		if candidate != source && n.isReady(candidate) {
+			peers = append(peers, candidate)
+		}
+	}
+	n.peersMu.Unlock()
+	for _, candidate := range peers {
+		_ = n.send(candidate, "block", BlockPayload{Block: block})
+	}
+}
+
+// acceptBlock validates a live block by replaying the entire candidate chain
+// from the configured Genesis before it can become active.
+func (n *Node) acceptBlock(source *peer, block utxoblock.BlockV2) bool {
+	n.mu.Lock()
+	if n.db == nil || len(n.db.Blocks) == 0 {
+		n.mu.Unlock()
+		return false
+	}
+	for _, known := range n.db.Blocks {
+		if known.Hash == block.Hash {
+			n.mu.Unlock()
+			return true
+		}
+	}
+	tip := n.db.Blocks[len(n.db.Blocks)-1]
+	if block.Height != tip.Height+1 || block.PreviousHash != tip.Hash {
+		n.mu.Unlock()
+		// A block on another branch is resolved through full-chain sync.
+		return true
+	}
+	blocks := append(append([]utxoblock.BlockV2(nil), n.db.Blocks...), block)
+	candidate, err := storage.BuildDatabaseV2FromBlocks(blocks, n.rule)
+	if err != nil {
+		n.mu.Unlock()
+		return false
+	}
+	oldWork, err := CumulativeWork(n.db.Blocks)
+	if err != nil {
+		n.mu.Unlock()
+		return false
+	}
+	newWork, err := CumulativeWork(candidate.Blocks)
+	if err != nil || newWork.Cmp(oldWork) <= 0 {
+		n.mu.Unlock()
+		return false
+	}
+	state, err := storage.ReplayV2(candidate, n.rule)
+	if err != nil {
+		n.mu.Unlock()
+		return false
+	}
+	if err := storage.SaveV2(n.path, candidate); err != nil {
+		n.mu.Unlock()
+		return false
+	}
+	n.db = candidate
+	n.mu.Unlock()
+
+	pending := n.mempool.Drain()
+	for _, transaction := range pending {
+		_ = n.mempool.Add(transaction, state.UTXO)
+	}
+	n.relayBlock(source, block)
 	return true
 }
 
