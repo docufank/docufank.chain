@@ -17,15 +17,15 @@ import (
 )
 
 const (
-	NetworkID           = "docufank-utxo-v2-mainnet"
-	ProtocolVersion     = 1
-	MinProtocolVersion  = 1
-	MaxMessageSize      = 8 << 20
-	MaxBlockBatch       = 32
-	MaxPeers            = 64
-	HandshakeTimeout    = 10 * time.Second
-	PeerReadTimeout     = 2 * time.Minute
-	PeerWriteTimeout    = 10 * time.Second
+	NetworkID          = "docufank-utxo-v2-mainnet"
+	ProtocolVersion    = 1
+	MinProtocolVersion = 1
+	MaxMessageSize     = 8 << 20
+	MaxBlockBatch      = 32
+	MaxPeers           = 64
+	HandshakeTimeout   = 10 * time.Second
+	PeerReadTimeout    = 2 * time.Minute
+	PeerWriteTimeout   = 10 * time.Second
 )
 
 type Message struct {
@@ -93,12 +93,12 @@ func (n *Node) version() (VersionPayload, error) {
 	}
 	tip := n.db.Blocks[len(n.db.Blocks)-1]
 	return VersionPayload{
-		NetworkID: NetworkID,
-		ProtocolVersion: ProtocolVersion,
+		NetworkID:          NetworkID,
+		ProtocolVersion:    ProtocolVersion,
 		MinProtocolVersion: MinProtocolVersion,
-		GenesisHash: n.db.GenesisHash,
-		Height: uint64(len(n.db.Blocks)),
-		Tip: tip.Hash,
+		GenesisHash:        n.db.GenesisHash,
+		Height:             uint64(len(n.db.Blocks)),
+		Tip:                tip.Hash,
 	}, nil
 }
 
