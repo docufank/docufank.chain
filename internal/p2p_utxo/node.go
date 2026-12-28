@@ -2,6 +2,7 @@ package p2p_utxo
 
 import (
 	"bufio"
+	"context"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"io"
 	"net"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 
@@ -70,6 +72,10 @@ type Node struct {
 	peersMu  sync.Mutex
 	peers    map[string]*peer
 	listener net.Listener
+	ctx      context.Context
+	cancel   context.CancelFunc
+	seedMu   sync.Mutex
+	seeds    map[string]struct{}
 }
 
 func NewNode(db *storage.DatabaseV2, databasePath string, rule storage.DifficultyRuleV2) (*Node, error) {
@@ -85,12 +91,16 @@ func NewNode(db *storage.DatabaseV2, databasePath string, rule storage.Difficult
 	if _, err := storage.ReplayV2(db, rule); err != nil {
 		return nil, fmt.Errorf("refuse to start node with unverified chain: %w", err)
 	}
+	ctx, cancel := context.WithCancel(context.Background())
 	return &Node{
 		db:      db,
 		path:    databasePath,
 		rule:    rule,
 		peers:   make(map[string]*peer),
 		mempool: utxomempool.New(),
+		ctx:     ctx,
+		cancel:  cancel,
+		seeds:   make(map[string]struct{}),
 	}, nil
 }
 
@@ -138,6 +148,9 @@ func (n *Node) Listen(address string) error {
 }
 
 func (n *Node) Connect(address string) error {
+	if err := validatePeerAddress(address); err != nil {
+		return err
+	}
 	conn, err := net.DialTimeout("tcp", address, HandshakeTimeout)
 	if err != nil {
 		return err
@@ -146,7 +159,84 @@ func (n *Node) Connect(address string) error {
 	return nil
 }
 
+// AddSeed registers a bootstrap peer and maintains a reconnect loop.
+// The peer list is bounded and only accepts host:port TCP endpoints.
+func (n *Node) AddSeed(address string) error {
+	if err := validatePeerAddress(address); err != nil {
+		return err
+	}
+	n.seedMu.Lock()
+	if _, exists := n.seeds[address]; exists {
+		n.seedMu.Unlock()
+		return nil
+	}
+	if len(n.seeds) >= 128 {
+		n.seedMu.Unlock()
+		return errors.New("maximum known peer addresses reached")
+	}
+	n.seeds[address] = struct{}{}
+	n.seedMu.Unlock()
+	go n.reconnectSeed(address)
+	return nil
+}
+
+func validatePeerAddress(address string) error {
+	host, portText, err := net.SplitHostPort(address)
+	if err != nil || host == "" {
+		return errors.New("peer address must be host:port")
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil || port < 1 || port > 65535 {
+		return errors.New("peer address has invalid TCP port")
+	}
+	return nil
+}
+
+func (n *Node) reconnectSeed(address string) {
+	backoff := time.Second
+	for {
+		select {
+		case <-n.ctx.Done():
+			return
+		default:
+		}
+		conn, err := net.DialTimeout("tcp", address, HandshakeTimeout)
+		if err == nil {
+			backoff = time.Second
+			n.serveConn(conn)
+		}
+		select {
+		case <-n.ctx.Done():
+			return
+		case <-time.After(backoff):
+		}
+		if backoff < 30*time.Second {
+			backoff *= 2
+			if backoff > 30*time.Second {
+				backoff = 30 * time.Second
+			}
+		}
+	}
+}
+
+func (n *Node) peerAddressSnapshot() []string {
+	n.seedMu.Lock()
+	defer n.seedMu.Unlock()
+	addresses := make([]string, 0, len(n.seeds))
+	for address := range n.seeds {
+		addresses = append(addresses, address)
+	}
+	sort.Strings(addresses)
+	if len(addresses) > 32 {
+		addresses = addresses[:32]
+	}
+	return addresses
+}
+
 func (n *Node) Close() error {
+	if n.cancel != nil {
+		n.cancel()
+	}
 	n.peersMu.Lock()
 	if n.listener != nil {
 		_ = n.listener.Close()
@@ -362,6 +452,11 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 		n.mu.RLock()
 		localHeight := uint64(len(n.db.Blocks) - 1)
 		n.mu.RUnlock()
+		if err := n.send(p, "getpeers", struct {
+			Limit uint32 `json:"limit"`
+		}{Limit: 32}); err != nil {
+			return false
+		}
 		if remoteHeight > localHeight {
 			// From is the height of the first block requested. Genesis (0)
 			// is already present and must never be downloaded again.
@@ -399,6 +494,38 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 			Complete bool `json:"complete"`
 		}
 		return n.isReady(p) && strictJSON(message.Payload, &done) == nil && done.Complete
+
+	case "getpeers":
+		if !n.isReady(p) {
+			return false
+		}
+		var request struct {
+			Limit uint32 `json:"limit"`
+		}
+		if strictJSON(message.Payload, &request) != nil {
+			return false
+		}
+		return n.send(p, "peers", struct {
+			Addresses []string `json:"addresses"`
+		}{Addresses: n.peerAddressSnapshot()}) == nil
+
+	case "peers":
+		if !n.isReady(p) {
+			return false
+		}
+		var response struct {
+			Addresses []string `json:"addresses"`
+		}
+		if strictJSON(message.Payload, &response) != nil || len(response.Addresses) > 32 {
+			return false
+		}
+		for _, address := range response.Addresses {
+			if address == p.conn.RemoteAddr().String() {
+				continue
+			}
+			_ = n.AddSeed(address)
+		}
+		return true
 
 	case "tx":
 		if !n.isReady(p) {
