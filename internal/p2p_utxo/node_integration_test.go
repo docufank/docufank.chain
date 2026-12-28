@@ -11,62 +11,73 @@ import (
 	"github.com/docufank/docufank.chain/internal/utxoblock"
 )
 
-func buildOneBlockTestDatabase(t *testing.T) *storage.DatabaseV2 {
+func buildTestChain(t *testing.T, count int, timestampOffset int64) *storage.DatabaseV2 {
 	t.Helper()
 	genesisDB, err := storage.NewDatabaseV2()
 	if err != nil {
 		t.Fatal(err)
 	}
-	reward, err := monetary.Subsidy(1)
-	if err != nil {
-		t.Fatal(err)
+	blocks := []utxoblock.BlockV2{genesisDB.Blocks[0]}
+	for height := 1; height <= count; height++ {
+		reward, err := monetary.Subsidy(height)
+		if err != nil {
+			t.Fatal(err)
+		}
+		coinbase := utxo.Transaction{
+			Version:  1,
+			Coinbase: true,
+			Inputs:   []utxo.TxInput{},
+			Outputs: []utxo.TxOutput{{
+				Value:   reward,
+				Address: utxoblock.GenesisWalletAddress,
+			}},
+		}
+		previous := blocks[len(blocks)-1]
+		block, err := utxoblock.NewBlockV2(
+			uint64(height),
+			previous.Hash,
+			[]utxo.Transaction{coinbase},
+			2,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		block.Timestamp += timestampOffset
+		if err := block.Mine(); err != nil {
+			t.Fatal(err)
+		}
+		blocks = append(blocks, *block)
 	}
-	coinbase := utxo.Transaction{
-		Version:  1,
-		Coinbase: true,
-		Inputs:   []utxo.TxInput{},
-		Outputs: []utxo.TxOutput{{
-			Value:   reward,
-			Address: utxoblock.GenesisWalletAddress,
-		}},
-	}
-	block, err := utxoblock.NewBlockV2(
-		1,
-		genesisDB.Blocks[0].Hash,
-		[]utxo.Transaction{coinbase},
-		2,
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := block.Mine(); err != nil {
-		t.Fatal(err)
-	}
-	blocks := []utxoblock.BlockV2{genesisDB.Blocks[0], *block}
 	candidate, err := storage.BuildDatabaseV2FromBlocks(blocks, storage.ConsensusDifficultyRuleV2)
 	if err != nil {
-		t.Fatalf("build one-block candidate: %v", err)
+		t.Fatalf("build candidate chain: %v", err)
 	}
 	return candidate
 }
 
-func TestTwoNodesSynchronizeAndVerifyFullChain(t *testing.T) {
-	longChain := buildOneBlockTestDatabase(t)
-	longPath := filepath.Join(t.TempDir(), "long-chain.json")
-	shortPath := filepath.Join(t.TempDir(), "short-chain.json")
-	if err := storage.SaveV2(longPath, longChain); err != nil {
+func TestTwoNodesSynchronizeAndReorganizeToHigherWork(t *testing.T) {
+	// The local node starts on a different valid one-block fork. The peer
+	// offers a two-block chain with strictly greater cumulative work.
+	serverChain := buildTestChain(t, 2, 0)
+	clientChain := buildTestChain(t, 1, 100)
+	if serverChain.Blocks[1].Hash == clientChain.Blocks[1].Hash {
+		t.Fatal("test setup did not create divergent forks")
+	}
+
+	serverPath := filepath.Join(t.TempDir(), "server-chain.json")
+	clientPath := filepath.Join(t.TempDir(), "client-chain.json")
+	if err := storage.SaveV2(serverPath, serverChain); err != nil {
 		t.Fatal(err)
 	}
-	shortChain, err := storage.NewDatabaseV2()
-	if err != nil {
+	if err := storage.SaveV2(clientPath, clientChain); err != nil {
 		t.Fatal(err)
 	}
 
-	server, err := NewNode(longChain, longPath, storage.ConsensusDifficultyRuleV2)
+	server, err := NewNode(serverChain, serverPath, storage.ConsensusDifficultyRuleV2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	client, err := NewNode(shortChain, shortPath, storage.ConsensusDifficultyRuleV2)
+	client, err := NewNode(clientChain, clientPath, storage.ConsensusDifficultyRuleV2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,25 +95,26 @@ func TestTwoNodesSynchronizeAndVerifyFullChain(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(8 * time.Second)
 	for time.Now().Before(deadline) {
-		if client.Height() == 1 && client.Peers() == 1 {
+		if client.Height() == 2 && client.Peers() == 1 {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if got := client.Height(); got != 1 {
-		t.Fatalf("client height = %d, want synchronized height 1", got)
+	if got := client.Height(); got != 2 {
+		t.Fatalf("client height = %d, want reorganized height 2", got)
 	}
 	if got := client.Peers(); got != 1 {
 		t.Fatalf("client peers = %d, want 1 ready peer", got)
 	}
 
-	verified, _, err := storage.LoadV2Verified(shortPath, storage.ConsensusDifficultyRuleV2)
+	verified, _, err := storage.LoadV2Verified(clientPath, storage.ConsensusDifficultyRuleV2)
 	if err != nil {
-		t.Fatalf("synced chain failed full replay: %v", err)
+		t.Fatalf("reorganized chain failed full replay: %v", err)
 	}
-	if verified.Blocks[1].Hash != longChain.Blocks[1].Hash {
-		t.Fatal("client synchronized a different block than server")
+	if verified.Blocks[1].Hash != serverChain.Blocks[1].Hash ||
+		verified.Blocks[2].Hash != serverChain.Blocks[2].Hash {
+		t.Fatal("client did not reorganize to the higher-work peer chain")
 	}
 }
