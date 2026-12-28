@@ -233,20 +233,15 @@ func (n *Node) reconnectSeed(address string) {
 }
 
 func (n *Node) peerAddressSnapshot() []string {
+	// Only advertise explicitly configured bootstrap seeds. RemoteAddr on an
+	// outbound TCP connection is the peer's ephemeral client port, not a
+	// reliable listening endpoint; gossiping it creates self-connect loops.
 	known := make(map[string]struct{})
 	n.seedMu.Lock()
 	for address := range n.seeds {
 		known[address] = struct{}{}
 	}
 	n.seedMu.Unlock()
-
-	n.peersMu.Lock()
-	for address := range n.peers {
-		if validatePeerAddress(address) == nil {
-			known[address] = struct{}{}
-		}
-	}
-	n.peersMu.Unlock()
 
 	addresses := make([]string, 0, len(known))
 	for address := range known {
