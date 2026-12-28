@@ -9,5 +9,5 @@
     "jsx": "react-jsx",
     "types": []
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*"]
 }
