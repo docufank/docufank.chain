@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"\n\t"strconv"\n\t"time"
+	"path/filepath"
+	"strconv"
+	"time"
 
 	"github.com/docufank/docufank.chain/internal/crypto"
 )
