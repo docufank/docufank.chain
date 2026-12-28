@@ -35,17 +35,20 @@ Initialize a new V2 database only if one does not already exist:
 go run ./cmd/docufank init-v2
 ```
 
-Start a node listening on TCP port 18334:
+Start the first node listening on TCP port 18334:
 
 ```bash
 go run ./cmd/docufank serve-v2 :18334
 ```
 
-Start a second node and connect it to the first:
+In a second terminal, create a separate Genesis database and start the second node:
 
 ```bash
-go run ./cmd/docufank serve-v2 :18335 127.0.0.1:18334
+go run ./cmd/docufank init-v2 chain-v2-node2.json
+go run ./cmd/docufank serve-v2 :18335 127.0.0.1:18334 chain-v2-node2.json
 ```
+
+Each process must use its own database file. Do not run two node processes against the same `chain-v2.json` file.
 
 The node refuses to start if the local V2 chain cannot pass full replay verification. Do not point it at the legacy `chain.json` database.
 
