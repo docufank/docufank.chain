@@ -13,7 +13,7 @@ A fresh Genesis-only node (height 0) is a valid peer. A mismatched network or Ge
 
 ## Implemented in this branch
 
-- Bounded TCP peer count, message size, and in-flight full-chain sync size.
+- Bounded TCP peer count, per-message size, full-chain block count (100,000), and cumulative sync payload size (256 MiB per peer session).
 - Handshake, verack, strict JSON decoding, and read/write deadlines.
 - Correct tip-height reporting (Genesis is height 0).
 - Full Genesis-first block download in batches; short final batches are followed by an explicit `syncdone`.
