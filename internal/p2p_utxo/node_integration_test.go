@@ -29,13 +29,21 @@ func buildTestChainToAddress(t *testing.T, count int, timestampOffset int64, min
 		if err != nil {
 			t.Fatal(err)
 		}
+		blockMinerAddress := minerAddress
+		if height > 1 {
+			keyPair, err := crypto.GenerateKeyPair()
+			if err != nil {
+				t.Fatal(err)
+			}
+			blockMinerAddress = wallet.AddressFromPublic(keyPair.Public)
+		}
 		coinbase := utxo.Transaction{
 			Version:  1,
 			Coinbase: true,
 			Inputs:   []utxo.TxInput{},
 			Outputs: []utxo.TxOutput{{
 				Value:   reward,
-				Address: minerAddress,
+				Address: blockMinerAddress,
 			}},
 		}
 		previous := blocks[len(blocks)-1]
