@@ -330,7 +330,6 @@ func TestPeerDiscoveryGossipsKnownSeed(t *testing.T) {
 	t.Fatalf("peer discovery did not connect joining node to advertised seed; peers=%d", joining.Peers())
 }
 
-
 func TestMinedBlockRelaysToPeer(t *testing.T) {
 	sharedChain := buildTestChain(t, 1, 0)
 	serverPath := filepath.Join(t.TempDir(), "live-relay-server.json")
