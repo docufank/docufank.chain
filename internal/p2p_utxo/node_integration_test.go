@@ -329,3 +329,57 @@ func TestPeerDiscoveryGossipsKnownSeed(t *testing.T) {
 	}
 	t.Fatalf("peer discovery did not connect joining node to advertised seed; peers=%d", joining.Peers())
 }
+
+
+func TestMinedBlockRelaysToPeer(t *testing.T) {
+	sharedChain := buildTestChain(t, 1, 0)
+	serverPath := filepath.Join(t.TempDir(), "live-relay-server.json")
+	minerPath := filepath.Join(t.TempDir(), "live-relay-miner.json")
+	if err := storage.SaveV2(serverPath, sharedChain); err != nil {
+		t.Fatal(err)
+	}
+	if err := storage.SaveV2(minerPath, sharedChain); err != nil {
+		t.Fatal(err)
+	}
+	server, err := NewNode(sharedChain, serverPath, storage.ConsensusDifficultyRuleV2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	miner, err := NewNode(sharedChain, minerPath, storage.ConsensusDifficultyRuleV2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	defer miner.Close()
+
+	if err := server.Listen("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	server.peersMu.Lock()
+	address := server.listener.Addr().String()
+	server.peersMu.Unlock()
+	if err := miner.Connect(address); err != nil {
+		t.Fatal(err)
+	}
+	waitForPeerCount(t, server, 1, 5*time.Second)
+	waitForPeerCount(t, miner, 1, 5*time.Second)
+
+	mined, err := miner.MineOnce(utxoblock.GenesisWalletAddress)
+	if err != nil {
+		t.Fatalf("mine V2 block: %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && server.Height() != mined.Height {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if server.Height() != mined.Height {
+		t.Fatalf("remote height = %d, want %d after live block relay", server.Height(), mined.Height)
+	}
+	remote, _, err := storage.LoadV2Verified(serverPath, storage.ConsensusDifficultyRuleV2)
+	if err != nil {
+		t.Fatalf("remote relayed chain failed replay: %v", err)
+	}
+	if remote.Blocks[len(remote.Blocks)-1].Hash != mined.Hash {
+		t.Fatal("remote node did not persist the relayed block")
+	}
+}
