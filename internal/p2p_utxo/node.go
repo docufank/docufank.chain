@@ -23,8 +23,8 @@ import (
 
 const (
 	NetworkID          = "docufank-utxo-v2-mainnet"
-	ProtocolVersion    = 1
-	MinProtocolVersion = 1
+	ProtocolVersion    = 2
+	MinProtocolVersion = 2
 	MaxMessageSize     = 8 << 20
 	MaxBlockBatch      = 32
 	MaxPeers           = 64
