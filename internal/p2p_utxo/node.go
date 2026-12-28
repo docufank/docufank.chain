@@ -97,7 +97,7 @@ func (n *Node) version() (VersionPayload, error) {
 		ProtocolVersion:    ProtocolVersion,
 		MinProtocolVersion: MinProtocolVersion,
 		GenesisHash:        n.db.GenesisHash,
-		Height:             uint64(len(n.db.Blocks)),
+		Height:             uint64(len(n.db.Blocks) - 1),
 		Tip:                tip.Hash,
 	}, nil
 }
@@ -296,10 +296,12 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 		remoteHeight := p.remoteHeight
 		p.mu.Unlock()
 		n.mu.RLock()
-		localHeight := uint64(len(n.db.Blocks))
+		localHeight := uint64(len(n.db.Blocks) - 1)
 		n.mu.RUnlock()
 		if remoteHeight > localHeight {
-			return n.send(p, "getblocks", GetBlocksPayload{From: localHeight}) == nil
+			// From is the height of the first block requested. Genesis (0)
+			// is already present and must never be downloaded again.
+			return n.send(p, "getblocks", GetBlocksPayload{From: localHeight + 1}) == nil
 		}
 		return true
 
@@ -347,10 +349,9 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 		if err != nil {
 			return false
 		}
-		if len(response.Blocks) == MaxBlockBatch {
-			return n.send(p, "getblocks", GetBlocksPayload{From: newHeight}) == nil
-		}
-		return true
+		// Always ask for the next height. The remote responds with another
+		// batch or syncdone, so short final batches cannot silently stall.
+		return n.send(p, "getblocks", GetBlocksPayload{From: newHeight}) == nil
 	default:
 		return false
 	}
