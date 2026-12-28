@@ -28,6 +28,7 @@ const (
 	MaxBlockBatch      = 32
 	MaxPeers           = 64
 	MaxSyncBlocks      = 100000
+	MaxSyncBytes       = 256 << 20
 	HandshakeTimeout   = 10 * time.Second
 	PeerReadTimeout    = 2 * time.Minute
 	PeerWriteTimeout   = 10 * time.Second
@@ -65,6 +66,7 @@ type peer struct {
 	remoteTip    string
 	syncActive   bool
 	syncBlocks   []utxoblock.BlockV2
+	syncBytes    int64
 }
 
 type Node struct {
@@ -486,6 +488,7 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 		p.mu.Lock()
 		p.syncActive = true
 		p.syncBlocks = []utxoblock.BlockV2{localGenesis}
+		p.syncBytes = 0
 		p.mu.Unlock()
 		// Fetch the peer's complete Genesis-bound history. Fork choice is
 		// made only after full consensus replay and cumulative-work comparison.
@@ -595,10 +598,12 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 		}
 		p.mu.Lock()
 		if !p.syncActive || len(p.syncBlocks) == 0 ||
-			len(p.syncBlocks)+len(response.Blocks) > MaxSyncBlocks {
+			len(p.syncBlocks)+len(response.Blocks) > MaxSyncBlocks ||
+			p.syncBytes+int64(len(message.Payload)) > MaxSyncBytes {
 			p.mu.Unlock()
 			return false
 		}
+		p.syncBytes += int64(len(message.Payload))
 		for _, incoming := range response.Blocks {
 			expectedHeight := uint64(len(p.syncBlocks))
 			previous := p.syncBlocks[len(p.syncBlocks)-1]
@@ -628,6 +633,7 @@ func (n *Node) completeSync(p *peer) bool {
 	remoteTip := p.remoteTip
 	p.syncActive = false
 	p.syncBlocks = nil
+	p.syncBytes = 0
 	p.mu.Unlock()
 
 	if uint64(len(blocks)-1) != remoteHeight || blocks[len(blocks)-1].Hash != remoteTip {
