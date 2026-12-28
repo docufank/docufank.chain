@@ -11,6 +11,7 @@ import (
 	"net"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -188,8 +189,10 @@ func (n *Node) AddSeed(address string) error {
 
 func validatePeerAddress(address string) error {
 	host, portText, err := net.SplitHostPort(address)
-	if err != nil || host == "" {
-		return errors.New("peer address must be host:port")
+	if err != nil || host == "" || len(host) > 253 ||
+		strings.TrimSpace(host) != host || strings.ContainsAny(host, " \t\r\n") ||
+		len(portText) > 5 {
+		return errors.New("peer address must contain a valid host:port")
 	}
 	port, err := strconv.Atoi(portText)
 	if err != nil || port < 1 || port > 65535 {
