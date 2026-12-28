@@ -1,0 +1,436 @@
+package p2p_utxo
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/docufank/docufank.chain/internal/storage"
+	"github.com/docufank/docufank.chain/internal/utxoblock"
+)
+
+const (
+	NetworkID          = "docufank-utxo-v2-mainnet"
+	ProtocolVersion    = 1
+	MinProtocolVersion = 1
+	MaxMessageSize     = 8 << 20
+	MaxBlockBatch      = 32
+	MaxPeers           = 64
+	HandshakeTimeout   = 10 * time.Second
+	PeerReadTimeout    = 2 * time.Minute
+	PeerWriteTimeout   = 10 * time.Second
+)
+
+type Message struct {
+	Type    string          `json:"type"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+type VersionPayload struct {
+	NetworkID          string `json:"network_id"`
+	ProtocolVersion    uint32 `json:"protocol_version"`
+	MinProtocolVersion uint32 `json:"min_protocol_version"`
+	GenesisHash        string `json:"genesis_hash"`
+	Height             uint64 `json:"height"`
+	Tip                string `json:"tip"`
+}
+
+type GetBlocksPayload struct {
+	From uint64 `json:"from"`
+}
+
+type BlocksPayload struct {
+	Blocks []utxoblock.BlockV2 `json:"blocks"`
+}
+
+type peer struct {
+	conn         net.Conn
+	writeMu      sync.Mutex
+	mu           sync.Mutex
+	versionSeen  bool
+	ackSeen      bool
+	remoteHeight uint64
+}
+
+type Node struct {
+	mu       sync.RWMutex
+	db       *storage.DatabaseV2
+	path     string
+	rule     storage.DifficultyRuleV2
+	peersMu  sync.Mutex
+	peers    map[string]*peer
+	listener net.Listener
+}
+
+func NewNode(db *storage.DatabaseV2, databasePath string, rule storage.DifficultyRuleV2) (*Node, error) {
+	if db == nil {
+		return nil, errors.New("UTXO database is nil")
+	}
+	if databasePath == "" {
+		return nil, errors.New("UTXO database path is empty")
+	}
+	if rule == nil && len(db.Blocks) > 1 {
+		return nil, errors.New("consensus difficulty rule is required")
+	}
+	if _, err := storage.ReplayV2(db, rule); err != nil {
+		return nil, fmt.Errorf("refuse to start node with unverified chain: %w", err)
+	}
+	return &Node{db: db, path: databasePath, rule: rule, peers: make(map[string]*peer)}, nil
+}
+
+func (n *Node) version() (VersionPayload, error) {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	if n.db == nil || len(n.db.Blocks) == 0 {
+		return VersionPayload{}, errors.New("local UTXO chain is empty")
+	}
+	tip := n.db.Blocks[len(n.db.Blocks)-1]
+	return VersionPayload{
+		NetworkID:          NetworkID,
+		ProtocolVersion:    ProtocolVersion,
+		MinProtocolVersion: MinProtocolVersion,
+		GenesisHash:        n.db.GenesisHash,
+		Height:             uint64(len(n.db.Blocks)),
+		Tip:                tip.Hash,
+	}, nil
+}
+
+func (n *Node) Listen(address string) error {
+	n.peersMu.Lock()
+	if n.listener != nil {
+		n.peersMu.Unlock()
+		return errors.New("UTXO P2P listener already started")
+	}
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		n.peersMu.Unlock()
+		return err
+	}
+	n.listener = listener
+	n.peersMu.Unlock()
+
+	go func() {
+		for {
+			conn, acceptErr := listener.Accept()
+			if acceptErr != nil {
+				return
+			}
+			go n.serveConn(conn)
+		}
+	}()
+	return nil
+}
+
+func (n *Node) Connect(address string) error {
+	conn, err := net.DialTimeout("tcp", address, HandshakeTimeout)
+	if err != nil {
+		return err
+	}
+	go n.serveConn(conn)
+	return nil
+}
+
+func (n *Node) Close() error {
+	n.peersMu.Lock()
+	if n.listener != nil {
+		_ = n.listener.Close()
+		n.listener = nil
+	}
+	peers := make([]*peer, 0, len(n.peers))
+	for _, p := range n.peers {
+		peers = append(peers, p)
+	}
+	n.peersMu.Unlock()
+	for _, p := range peers {
+		_ = p.conn.Close()
+	}
+	return nil
+}
+
+func (n *Node) serveConn(conn net.Conn) {
+	key := conn.RemoteAddr().String()
+	p := &peer{conn: conn}
+
+	n.peersMu.Lock()
+	if len(n.peers) >= MaxPeers {
+		n.peersMu.Unlock()
+		_ = conn.Close()
+		return
+	}
+	if _, exists := n.peers[key]; exists {
+		n.peersMu.Unlock()
+		_ = conn.Close()
+		return
+	}
+	n.peers[key] = p
+	n.peersMu.Unlock()
+
+	defer func() {
+		n.peersMu.Lock()
+		delete(n.peers, key)
+		n.peersMu.Unlock()
+		_ = conn.Close()
+	}()
+
+	_ = conn.SetDeadline(time.Now().Add(HandshakeTimeout))
+	version, err := n.version()
+	if err != nil {
+		return
+	}
+	if err := n.send(p, "version", version); err != nil {
+		return
+	}
+
+	scanner := bufio.NewScanner(conn)
+	scanner.Buffer(make([]byte, 64*1024), MaxMessageSize)
+	for scanner.Scan() {
+		_ = conn.SetDeadline(time.Now().Add(PeerReadTimeout))
+		var message Message
+		if err := strictJSON(scanner.Bytes(), &message); err != nil || message.Type == "" || len(message.Payload) == 0 {
+			return
+		}
+		if !n.handleMessage(p, message) {
+			return
+		}
+	}
+}
+
+func strictJSON(data []byte, target any) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		return err
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return errors.New("multiple JSON values")
+		}
+		return err
+	}
+	return nil
+}
+
+func (n *Node) send(p *peer, kind string, payload any) error {
+	payloadBytes, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	data, err := json.Marshal(Message{Type: kind, Payload: payloadBytes})
+	if err != nil {
+		return err
+	}
+	if len(data) > MaxMessageSize {
+		return errors.New("P2P message exceeds maximum size")
+	}
+	data = append(data, '\n')
+	p.writeMu.Lock()
+	defer p.writeMu.Unlock()
+	_ = p.conn.SetWriteDeadline(time.Now().Add(PeerWriteTimeout))
+	for len(data) > 0 {
+		written, writeErr := p.conn.Write(data)
+		if writeErr != nil {
+			return writeErr
+		}
+		if written == 0 {
+			return errors.New("peer connection closed during write")
+		}
+		data = data[written:]
+	}
+	return nil
+}
+
+func (n *Node) isReady(p *peer) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.versionSeen && p.ackSeen
+}
+
+func (n *Node) handleMessage(p *peer, message Message) bool {
+	switch message.Type {
+	case "version":
+		var remote VersionPayload
+		if strictJSON(message.Payload, &remote) != nil {
+			return false
+		}
+		if remote.NetworkID != NetworkID || remote.GenesisHash != utxoblock.GenesisHashV2 {
+			return false
+		}
+		if remote.ProtocolVersion < MinProtocolVersion ||
+			remote.MinProtocolVersion > ProtocolVersion ||
+			remote.ProtocolVersion < remote.MinProtocolVersion ||
+			remote.MinProtocolVersion == 0 ||
+			remote.Height == 0 || remote.Tip == "" {
+			return false
+		}
+		p.mu.Lock()
+		if p.versionSeen {
+			p.mu.Unlock()
+			return false
+		}
+		p.versionSeen = true
+		p.remoteHeight = remote.Height
+		p.mu.Unlock()
+		return n.send(p, "verack", map[string]bool{"accepted": true}) == nil
+
+	case "verack":
+		var ack struct {
+			Accepted bool `json:"accepted"`
+		}
+		if strictJSON(message.Payload, &ack) != nil || !ack.Accepted {
+			return false
+		}
+		p.mu.Lock()
+		if !p.versionSeen || p.ackSeen {
+			p.mu.Unlock()
+			return false
+		}
+		p.ackSeen = true
+		remoteHeight := p.remoteHeight
+		p.mu.Unlock()
+		n.mu.RLock()
+		localHeight := uint64(len(n.db.Blocks))
+		n.mu.RUnlock()
+		if remoteHeight > localHeight {
+			return n.send(p, "getblocks", GetBlocksPayload{From: localHeight}) == nil
+		}
+		return true
+
+	case "getblocks":
+		if !n.isReady(p) {
+			return false
+		}
+		var request GetBlocksPayload
+		if strictJSON(message.Payload, &request) != nil {
+			return false
+		}
+		n.mu.RLock()
+		if request.From == uint64(len(n.db.Blocks)) {
+			n.mu.RUnlock()
+			return n.send(p, "syncdone", map[string]bool{"complete": true}) == nil
+		}
+		if request.From == 0 || request.From > uint64(len(n.db.Blocks)) {
+			n.mu.RUnlock()
+			return false
+		}
+		end := request.From + MaxBlockBatch
+		if end > uint64(len(n.db.Blocks)) {
+			end = uint64(len(n.db.Blocks))
+		}
+		blocks := append([]utxoblock.BlockV2(nil), n.db.Blocks[request.From:end]...)
+		n.mu.RUnlock()
+		return n.send(p, "blocks", BlocksPayload{Blocks: blocks}) == nil
+
+	case "syncdone":
+		var done struct {
+			Complete bool `json:"complete"`
+		}
+		return n.isReady(p) && strictJSON(message.Payload, &done) == nil && done.Complete
+
+	case "blocks":
+		if !n.isReady(p) {
+			return false
+		}
+		var response BlocksPayload
+		if strictJSON(message.Payload, &response) != nil ||
+			len(response.Blocks) == 0 || len(response.Blocks) > MaxBlockBatch {
+			return false
+		}
+		newHeight, err := n.applyBlocks(response.Blocks)
+		if err != nil {
+			return false
+		}
+		if len(response.Blocks) == MaxBlockBatch {
+			return n.send(p, "getblocks", GetBlocksPayload{From: newHeight}) == nil
+		}
+		return true
+	default:
+		return false
+	}
+}
+
+func (n *Node) applyBlocks(blocks []utxoblock.BlockV2) (uint64, error) {
+	if n.rule == nil {
+		return 0, errors.New("consensus difficulty rule is required before accepting non-genesis blocks")
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	if n.db == nil || len(n.db.Blocks) == 0 {
+		return 0, errors.New("local chain is unavailable")
+	}
+	candidate := *n.db
+	candidate.Blocks = append([]utxoblock.BlockV2(nil), n.db.Blocks...)
+
+	state, err := storage.ReplayV2(n.db, n.rule)
+	if err != nil {
+		return 0, fmt.Errorf("local chain failed replay: %w", err)
+	}
+
+	for _, incoming := range blocks {
+		if incoming.Height != uint64(len(candidate.Blocks)) {
+			return 0, errors.New("incoming block is not the next expected height")
+		}
+		previous := candidate.Blocks[len(candidate.Blocks)-1]
+		expectedDifficulty, err := n.rule(incoming.Height, previous)
+		if err != nil {
+			return 0, err
+		}
+		if err := utxoblock.ValidateBlockV2(
+			&incoming, state, incoming.Height, previous.Hash, expectedDifficulty,
+		); err != nil {
+			return 0, fmt.Errorf("peer supplied invalid block %d: %w", incoming.Height, err)
+		}
+		candidate.Blocks = append(candidate.Blocks, incoming)
+	}
+
+	candidate.TotalIssued = state.TotalIssued
+	candidate.TotalMiningIssued = state.TotalMiningIssued
+	candidate.UTXOs = make([]storage.UTXOEntryV2, 0, state.UTXO.Len())
+	for outpoint, output := range state.UTXO.Snapshot() {
+		candidate.UTXOs = append(candidate.UTXOs, storage.UTXOEntryV2{OutPoint: outpoint, Output: output})
+	}
+	sort.Slice(candidate.UTXOs, func(i, j int) bool {
+		if candidate.UTXOs[i].OutPoint.TxID != candidate.UTXOs[j].OutPoint.TxID {
+			return candidate.UTXOs[i].OutPoint.TxID < candidate.UTXOs[j].OutPoint.TxID
+		}
+		return candidate.UTXOs[i].OutPoint.Index < candidate.UTXOs[j].OutPoint.Index
+	})
+
+	if _, err := storage.ReplayV2(&candidate, n.rule); err != nil {
+		return 0, fmt.Errorf("candidate chain replay failed: %w", err)
+	}
+	if err := storage.SaveV2(n.path, &candidate); err != nil {
+		return 0, fmt.Errorf("persist verified candidate chain: %w", err)
+	}
+	n.db = &candidate
+	return uint64(len(candidate.Blocks)), nil
+}
+
+func (n *Node) Height() uint64 {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	if n.db == nil {
+		return 0
+	}
+	return uint64(len(n.db.Blocks) - 1)
+}
+
+func (n *Node) Peers() int {
+	n.peersMu.Lock()
+	defer n.peersMu.Unlock()
+	count := 0
+	for _, p := range n.peers {
+		if n.isReady(p) {
+			count++
+		}
+	}
+	return count
+}
