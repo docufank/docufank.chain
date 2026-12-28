@@ -13,8 +13,8 @@ type Transaction struct {
 	Version    uint32     `json:"version"`
 	Coinbase   bool       `json:"coinbase,omitempty"`
 	ExtraNonce uint64     `json:"extra_nonce,omitempty"`
-	Inputs   []TxInput  `json:"inputs,omitempty"`
-	Outputs  []TxOutput `json:"outputs"`
+	Inputs     []TxInput  `json:"inputs,omitempty"`
+	Outputs    []TxOutput `json:"outputs"`
 }
 
 // UTXOSet menyimpan seluruh output yang belum dibelanjakan.
