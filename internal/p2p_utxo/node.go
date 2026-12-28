@@ -51,11 +51,11 @@ type BlocksPayload struct {
 }
 
 type peer struct {
-	conn        net.Conn
-	writeMu     sync.Mutex
-	mu          sync.Mutex
-	versionSeen bool
-	ackSeen     bool
+	conn         net.Conn
+	writeMu      sync.Mutex
+	mu           sync.Mutex
+	versionSeen  bool
+	ackSeen      bool
 	remoteHeight uint64
 }
 
