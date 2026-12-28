@@ -692,7 +692,6 @@ func (n *Node) completeSync(p *peer) bool {
 	return true
 }
 
-
 func (n *Node) relayBlock(source *peer, block utxoblock.BlockV2) {
 	n.peersMu.Lock()
 	peers := make([]*peer, 0, len(n.peers))
