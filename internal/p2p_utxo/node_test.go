@@ -102,3 +102,18 @@ func TestValidateRemoteVersionRejectsWrongGenesis(t *testing.T) {
 		t.Fatal("peer with wrong Genesis should be rejected")
 	}
 }
+
+func TestValidatePeerAddress(t *testing.T) {
+	valid := []string{"127.0.0.1:18334", "localhost:18334", "[::1]:18334"}
+	for _, address := range valid {
+		if err := validatePeerAddress(address); err != nil {
+			t.Errorf("valid peer address %q rejected: %v", address, err)
+		}
+	}
+	invalid := []string{"", "localhost", "127.0.0.1:0", "127.0.0.1:65536", ":18334"}
+	for _, address := range invalid {
+		if err := validatePeerAddress(address); err == nil {
+			t.Errorf("invalid peer address %q accepted", address)
+		}
+	}
+}
