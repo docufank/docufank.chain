@@ -640,11 +640,11 @@ func (n *Node) completeSync(p *peer) bool {
 	if candidateWork.Cmp(localWork) <= 0 {
 		return true
 	}
-	if err := storage.SaveV2(n.path, candidate); err != nil {
-		return false
-	}
 	verifiedState, err := storage.ReplayV2(candidate, n.rule)
 	if err != nil {
+		return false
+	}
+	if err := storage.SaveV2(n.path, candidate); err != nil {
 		return false
 	}
 	n.db = candidate
