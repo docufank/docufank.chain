@@ -207,3 +207,68 @@ func TestTransactionRelayBetweenTwoNodes(t *testing.T) {
 		t.Fatal("remote node did not accept relayed UTXO transaction")
 	}
 }
+
+func TestSeedPeerReconnectsAfterRemoteRestart(t *testing.T) {
+	db, err := storage.NewDatabaseV2()
+	if err != nil {
+		t.Fatal(err)
+	}
+	serverPath := filepath.Join(t.TempDir(), "seed-server.json")
+	clientPath := filepath.Join(t.TempDir(), "seed-client.json")
+	if err := storage.SaveV2(serverPath, db); err != nil {
+		t.Fatal(err)
+	}
+	if err := storage.SaveV2(clientPath, db); err != nil {
+		t.Fatal(err)
+	}
+
+	server, err := NewNode(db, serverPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := server.Listen("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	server.peersMu.Lock()
+	address := server.listener.Addr().String()
+	server.peersMu.Unlock()
+
+	client, err := NewNode(db, clientPath, nil)
+	if err != nil {
+		server.Close()
+		t.Fatal(err)
+	}
+	defer client.Close()
+	if err := client.AddSeed(address); err != nil {
+		server.Close()
+		t.Fatal(err)
+	}
+
+	waitForPeerCount(t, client, 1, 5*time.Second)
+	if err := server.Close(); err != nil {
+		t.Fatal(err)
+	}
+	waitForPeerCount(t, client, 0, 3*time.Second)
+
+	restarted, err := NewNode(db, serverPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restarted.Close()
+	if err := restarted.Listen(address); err != nil {
+		t.Fatalf("restart seed listener on %s: %v", address, err)
+	}
+	waitForPeerCount(t, client, 1, 8*time.Second)
+}
+
+func waitForPeerCount(t *testing.T, node *Node, want int, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if node.Peers() == want {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("peer count = %d, want %d", node.Peers(), want)
+}
