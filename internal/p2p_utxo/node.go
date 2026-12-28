@@ -313,7 +313,11 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 			return false
 		}
 		n.mu.RLock()
-		if request.From >= uint64(len(n.db.Blocks)) {
+		if request.From == uint64(len(n.db.Blocks)) {
+			n.mu.RUnlock()
+			return n.send(p, "syncdone", map[string]bool{"complete": true}) == nil
+		}
+		if request.From == 0 || request.From > uint64(len(n.db.Blocks)) {
 			n.mu.RUnlock()
 			return false
 		}
@@ -324,6 +328,12 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 		blocks := append([]utxoblock.BlockV2(nil), n.db.Blocks[request.From:end]...)
 		n.mu.RUnlock()
 		return n.send(p, "blocks", BlocksPayload{Blocks: blocks}) == nil
+
+	case "syncdone":
+		var done struct {
+			Complete bool `json:"complete"`
+		}
+		return n.isReady(p) && strictJSON(message.Payload, &done) == nil && done.Complete
 
 	case "blocks":
 		if !n.isReady(p) {
