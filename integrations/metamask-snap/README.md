@@ -25,7 +25,7 @@ The path/salt is versioned. Do not change it casually: changing the salt creates
 Prerequisites:
 
 - Node.js and npm (the repository's Go runtime is unaffected).
-- MetaMask Flask for local Snap development.
+- MetaMask Flask 12 or later for local Snap development and JSX-based Snap dialogs.
 - A modern browser with MetaMask Flask installed.
 
 Build the Snap:
