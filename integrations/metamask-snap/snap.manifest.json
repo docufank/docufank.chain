@@ -1,0 +1,31 @@
+{
+  "$schema": "https://raw.githubusercontent.com/MetaMask/snaps/main/packages/snaps-utils/src/schema/snap.manifest.schema.json",
+  "version": "0.1.0",
+  "description": "A separate Ed25519 account for the docufank UTXO network. It does not access or replace the native docufank wallet.",
+  "proposedName": "docufank",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/docufank/docufank.chain"
+  },
+  "source": {
+    "shasum": "0000000000000000000000000000000000000000",
+    "location": {
+      "npm": {
+        "filePath": "dist/bundle.js",
+        "packageName": "@docufank/metamask-snap",
+        "registry": "https://registry.npmjs.org"
+      }
+    }
+  },
+  "manifestVersion": "0.1",
+  "initialPermissions": {
+    "snap_getEntropy": {},
+    "snap_dialog": {},
+    "endowment:rpc": {
+      "allowedOrigins": [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173"
+      ]
+    }
+  }
+}
