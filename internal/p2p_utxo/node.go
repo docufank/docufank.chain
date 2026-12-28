@@ -27,6 +27,7 @@ const (
 	MaxMessageSize     = 8 << 20
 	MaxBlockBatch      = 32
 	MaxPeers           = 64
+	MaxSyncBlocks      = 100000
 	HandshakeTimeout   = 10 * time.Second
 	PeerReadTimeout    = 2 * time.Minute
 	PeerWriteTimeout   = 10 * time.Second
@@ -61,6 +62,9 @@ type peer struct {
 	versionSeen  bool
 	ackSeen      bool
 	remoteHeight uint64
+	remoteTip    string
+	syncActive   bool
+	syncBlocks   []utxoblock.BlockV2
 }
 
 type Node struct {
@@ -431,6 +435,7 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 		}
 		p.versionSeen = true
 		p.remoteHeight = remote.Height
+		p.remoteTip = remote.Tip
 		p.mu.Unlock()
 		return n.send(p, "verack", map[string]bool{"accepted": true}) == nil
 
@@ -447,22 +452,31 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 			return false
 		}
 		p.ackSeen = true
-		remoteHeight := p.remoteHeight
+		remoteTip := p.remoteTip
 		p.mu.Unlock()
 		n.mu.RLock()
-		localHeight := uint64(len(n.db.Blocks) - 1)
+		if n.db == nil || len(n.db.Blocks) == 0 {
+			n.mu.RUnlock()
+			return false
+		}
+		localGenesis := n.db.Blocks[0]
+		localTip := n.db.Blocks[len(n.db.Blocks)-1].Hash
 		n.mu.RUnlock()
 		if err := n.send(p, "getpeers", struct {
 			Limit uint32 `json:"limit"`
 		}{Limit: 32}); err != nil {
 			return false
 		}
-		if remoteHeight > localHeight {
-			// From is the height of the first block requested. Genesis (0)
-			// is already present and must never be downloaded again.
-			return n.send(p, "getblocks", GetBlocksPayload{From: localHeight + 1}) == nil
+		if remoteTip == localTip {
+			return true
 		}
-		return true
+		p.mu.Lock()
+		p.syncActive = true
+		p.syncBlocks = []utxoblock.BlockV2{localGenesis}
+		p.mu.Unlock()
+		// Fetch the peer's complete Genesis-bound history. Fork choice is
+		// made only after full consensus replay and cumulative-work comparison.
+		return n.send(p, "getblocks", GetBlocksPayload{From: 1}) == nil
 
 	case "getblocks":
 		if !n.isReady(p) {
@@ -493,7 +507,10 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 		var done struct {
 			Complete bool `json:"complete"`
 		}
-		return n.isReady(p) && strictJSON(message.Payload, &done) == nil && done.Complete
+		if !n.isReady(p) || strictJSON(message.Payload, &done) != nil || !done.Complete {
+			return false
+		}
+		return n.completeSync(p)
 
 	case "getpeers":
 		if !n.isReady(p) {
@@ -563,82 +580,80 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 			len(response.Blocks) == 0 || len(response.Blocks) > MaxBlockBatch {
 			return false
 		}
-		newHeight, err := n.applyBlocks(response.Blocks)
-		if err != nil {
+		p.mu.Lock()
+		if !p.syncActive || len(p.syncBlocks) == 0 ||
+			len(p.syncBlocks)+len(response.Blocks) > MaxSyncBlocks {
+			p.mu.Unlock()
 			return false
 		}
-		// Always ask for the next height. The remote responds with another
-		// batch or syncdone, so short final batches cannot silently stall.
-		return n.send(p, "getblocks", GetBlocksPayload{From: newHeight}) == nil
+		for _, incoming := range response.Blocks {
+			expectedHeight := uint64(len(p.syncBlocks))
+			previous := p.syncBlocks[len(p.syncBlocks)-1]
+			if incoming.Height != expectedHeight || incoming.PreviousHash != previous.Hash {
+				p.mu.Unlock()
+				return false
+			}
+			p.syncBlocks = append(p.syncBlocks, incoming)
+		}
+		nextHeight := uint64(len(p.syncBlocks))
+		p.mu.Unlock()
+		// Always ask for the next height, including after a short final batch.
+		return n.send(p, "getblocks", GetBlocksPayload{From: nextHeight}) == nil
 	default:
 		return false
 	}
 }
 
-func (n *Node) applyBlocks(blocks []utxoblock.BlockV2) (uint64, error) {
-	if n.rule == nil {
-		return 0, errors.New("consensus difficulty rule is required before accepting non-genesis blocks")
+func (n *Node) completeSync(p *peer) bool {
+	p.mu.Lock()
+	if !p.syncActive || len(p.syncBlocks) == 0 {
+		p.mu.Unlock()
+		return false
 	}
+	blocks := append([]utxoblock.BlockV2(nil), p.syncBlocks...)
+	remoteHeight := p.remoteHeight
+	remoteTip := p.remoteTip
+	p.syncActive = false
+	p.syncBlocks = nil
+	p.mu.Unlock()
+
+	if uint64(len(blocks)-1) != remoteHeight || blocks[len(blocks)-1].Hash != remoteTip {
+		return false
+	}
+	candidate, err := storage.BuildDatabaseV2FromBlocks(blocks, n.rule)
+	if err != nil {
+		return false
+	}
+	candidateWork, err := CumulativeWork(candidate.Blocks)
+	if err != nil {
+		return false
+	}
+
 	n.mu.Lock()
 	defer n.mu.Unlock()
-
-	if n.db == nil || len(n.db.Blocks) == 0 {
-		return 0, errors.New("local chain is unavailable")
-	}
-	candidate := *n.db
-	candidate.Blocks = append([]utxoblock.BlockV2(nil), n.db.Blocks...)
-
-	state, err := storage.ReplayV2(n.db, n.rule)
+	localWork, err := CumulativeWork(n.db.Blocks)
 	if err != nil {
-		return 0, fmt.Errorf("local chain failed replay: %w", err)
+		return false
 	}
-
-	for _, incoming := range blocks {
-		if incoming.Height != uint64(len(candidate.Blocks)) {
-			return 0, errors.New("incoming block is not the next expected height")
-		}
-		previous := candidate.Blocks[len(candidate.Blocks)-1]
-		expectedDifficulty, err := n.rule(incoming.Height, previous)
-		if err != nil {
-			return 0, err
-		}
-		if err := utxoblock.ValidateBlockV2(
-			&incoming, state, incoming.Height, previous.Hash, expectedDifficulty,
-		); err != nil {
-			return 0, fmt.Errorf("peer supplied invalid block %d: %w", incoming.Height, err)
-		}
-		candidate.Blocks = append(candidate.Blocks, incoming)
+	// Keep the active chain on equal work. Reorganizations require a
+	// strictly greater fully validated cumulative-work candidate.
+	if candidateWork.Cmp(localWork) <= 0 {
+		return true
 	}
-
-	candidate.TotalIssued = state.TotalIssued
-	candidate.TotalMiningIssued = state.TotalMiningIssued
-	candidate.UTXOs = make([]storage.UTXOEntryV2, 0, state.UTXO.Len())
-	for outpoint, output := range state.UTXO.Snapshot() {
-		candidate.UTXOs = append(candidate.UTXOs, storage.UTXOEntryV2{OutPoint: outpoint, Output: output})
+	if err := storage.SaveV2(n.path, candidate); err != nil {
+		return false
 	}
-	sort.Slice(candidate.UTXOs, func(i, j int) bool {
-		if candidate.UTXOs[i].OutPoint.TxID != candidate.UTXOs[j].OutPoint.TxID {
-			return candidate.UTXOs[i].OutPoint.TxID < candidate.UTXOs[j].OutPoint.TxID
-		}
-		return candidate.UTXOs[i].OutPoint.Index < candidate.UTXOs[j].OutPoint.Index
-	})
-
-	verifiedState, err := storage.ReplayV2(&candidate, n.rule)
+	verifiedState, err := storage.ReplayV2(candidate, n.rule)
 	if err != nil {
-		return 0, fmt.Errorf("candidate chain replay failed: %w", err)
+		return false
 	}
-	if err := storage.SaveV2(n.path, &candidate); err != nil {
-		return 0, fmt.Errorf("persist verified candidate chain: %w", err)
-	}
-	n.db = &candidate
+	n.db = candidate
 
-	// A confirmed block may spend inputs used by pending transactions.
-	// Re-admit each pending transaction against the new canonical UTXO set.
 	pending := n.mempool.Drain()
 	for _, transaction := range pending {
 		_ = n.mempool.Add(transaction, verifiedState.UTXO)
 	}
-	return uint64(len(candidate.Blocks)), nil
+	return true
 }
 
 func (n *Node) Height() uint64 {
