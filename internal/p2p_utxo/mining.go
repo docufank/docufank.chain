@@ -86,8 +86,8 @@ func (n *Node) MineBlock(ctx context.Context, minerAddress string) (*utxoblock.B
 		Version:    1,
 		Coinbase:   true,
 		ExtraNonce: height,
-		Inputs:   []utxo.TxInput{},
-		Outputs:  []utxo.TxOutput{{Value: reward, Address: minerAddress}},
+		Inputs:     []utxo.TxInput{},
+		Outputs:    []utxo.TxOutput{{Value: reward, Address: minerAddress}},
 	}
 	if err := coinbase.Outputs[0].Validate(); err != nil {
 		return nil, fmt.Errorf("invalid miner payout address: %w", err)
