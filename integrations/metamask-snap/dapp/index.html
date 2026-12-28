@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#111827" />
+    <title>docufank · MetaMask companion</title>
+  </head>
+  <body>
+    <main class="shell">
+      <header>
+        <p class="eyebrow">DOCUFANK / WALLET CONNECTOR</p>
+        <h1>MetaMask secondary wallet</h1>
+        <p class="intro">Connect a separate MetaMask-derived Ed25519 account. Your native docufank primary wallet remains independent.</p>
+      </header>
+
+      <section class="panel">
+        <div class="row">
+          <span class="label">Connection</span>
+          <span id="status" class="status">Not connected</span>
+        </div>
+        <button id="connect">Connect MetaMask Snap</button>
+        <div class="account">
+          <span class="label">Separate DOCU address</span>
+          <code id="address">Not connected</code>
+          <span class="label">Public key</span>
+          <code id="public-key">Not connected</code>
+        </div>
+      </section>
+
+      <section class="panel">
+        <label for="message">Message to sign</label>
+        <textarea id="message" rows="4" maxlength="4096">I control this separate docufank MetaMask account.</textarea>
+        <button id="sign" disabled>Review and sign message</button>
+        <label for="signature">Ed25519 signature</label>
+        <textarea id="signature" rows="4" readonly placeholder="Signature appears here after MetaMask approval"></textarea>
+      </section>
+
+      <p class="warning">This development connector does not send DOCU transactions or expose private keys. Never enter a Secret Recovery Phrase or private key on this page.</p>
+      <footer>docufank · MetaMask Snap development preview</footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
