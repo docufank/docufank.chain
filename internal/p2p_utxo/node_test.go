@@ -1,6 +1,11 @@
 package p2p_utxo
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/docufank/docufank.chain/internal/storage"
+)
 
 func TestStrictJSONRejectsUnknownFields(t *testing.T) {
 	var payload struct {
@@ -29,5 +34,44 @@ func TestStrictJSONAcceptsValidPayload(t *testing.T) {
 	}
 	if !payload.Accepted {
 		t.Fatal("accepted flag was not decoded")
+	}
+}
+
+
+func TestVersionReportsGenesisTipHeight(t *testing.T) {
+	db, err := storage.NewDatabaseV2()
+	if err != nil {
+		t.Fatalf("NewDatabaseV2() error = %v", err)
+	}
+
+	node, err := NewNode(db, filepath.Join(t.TempDir(), "chain-v2.json"), nil)
+	if err != nil {
+		t.Fatalf("NewNode() error = %v", err)
+	}
+
+	version, err := node.version()
+	if err != nil {
+		t.Fatalf("version() error = %v", err)
+	}
+	if version.Height != 0 {
+		t.Fatalf("genesis tip height = %d, want 0", version.Height)
+	}
+	if version.Tip != db.Blocks[0].Hash {
+		t.Fatalf("tip = %q, want genesis hash %q", version.Tip, db.Blocks[0].Hash)
+	}
+}
+
+func TestNodeHeightReportsGenesisAsZero(t *testing.T) {
+	db, err := storage.NewDatabaseV2()
+	if err != nil {
+		t.Fatalf("NewDatabaseV2() error = %v", err)
+	}
+
+	node, err := NewNode(db, filepath.Join(t.TempDir(), "chain-v2.json"), nil)
+	if err != nil {
+		t.Fatalf("NewNode() error = %v", err)
+	}
+	if got := node.Height(); got != 0 {
+		t.Fatalf("Height() = %d, want 0", got)
 	}
 }
