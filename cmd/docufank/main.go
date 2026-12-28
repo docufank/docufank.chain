@@ -56,7 +56,9 @@ func saveMempool(m *mempool.Mempool) error {
 func loadWallet() (*wallet.Wallet, error) {
 	if _, err := os.Stat(encryptedWalletFile); err == nil {
 		password, err := readPassword("Password wallet: ")
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		defer clearPassword(password)
 		return wallet.LoadEncrypted(encryptedWalletFile, password)
 	} else if !os.IsNotExist(err) {
@@ -366,7 +368,9 @@ func handleWallet(args []string) {
 	if args[0] == "new" {
 		if _, statErr := os.Stat(encryptedWalletFile); statErr == nil {
 			password, err = readPassword("Password wallet: ")
-			if err == nil { w, err = wallet.LoadEncrypted(encryptedWalletFile, password) }
+			if err == nil {
+				w, err = wallet.LoadEncrypted(encryptedWalletFile, password)
+			}
 		} else if !os.IsNotExist(statErr) {
 			err = statErr
 		} else if _, legacyErr := os.Stat(walletFile); legacyErr == nil {
@@ -377,7 +381,9 @@ func handleWallet(args []string) {
 		}
 	} else {
 		password, err = readPassword("Password wallet: ")
-		if err == nil { w, err = wallet.LoadEncrypted(encryptedWalletFile, password) }
+		if err == nil {
+			w, err = wallet.LoadEncrypted(encryptedWalletFile, password)
+		}
 	}
 	if err != nil {
 		clearPassword(password)
@@ -396,32 +402,61 @@ func handleWallet(args []string) {
 	switch args[0] {
 	case "new":
 		label := ""
-		if len(args) > 1 { label = args[1] }
+		if len(args) > 1 {
+			label = args[1]
+		}
 		acc, createErr := w.NewAccount(label)
-		if createErr != nil { fmt.Println("Error:", createErr); return }
-		if saveErr := save(); saveErr != nil { fmt.Println("Error saving encrypted wallet:", saveErr); return }
+		if createErr != nil {
+			fmt.Println("Error:", createErr)
+			return
+		}
+		if saveErr := save(); saveErr != nil {
+			fmt.Println("Error saving encrypted wallet:", saveErr)
+			return
+		}
 		fmt.Printf("Address: %s\nPublic:  %s\n", acc.Address, acc.Public)
 
 	case "list":
-		if len(w.Accounts) == 0 { fmt.Println("Wallet has no accounts"); return }
+		if len(w.Accounts) == 0 {
+			fmt.Println("Wallet has no accounts")
+			return
+		}
 		for _, a := range w.Accounts {
 			fmt.Printf("%s label=%q public=%s\n", a.Address, a.Label, a.Public)
 		}
 
 	case "show":
-		if len(args) < 2 { fmt.Println("Usage: docufank wallet show <address>"); return }
+		if len(args) < 2 {
+			fmt.Println("Usage: docufank wallet show <address>")
+			return
+		}
 		acc, ok := w.ByAddress(args[1])
-		if !ok { fmt.Println("Address not found"); return }
+		if !ok {
+			fmt.Println("Address not found")
+			return
+		}
 		fmt.Printf("Address: %s\nLabel: %s\nPublic: %s\n", acc.Address, acc.Label, acc.Public)
 
 	case "import":
-		if len(args) < 2 { fmt.Println("Usage: docufank wallet import <label> (private key diminta secara tersembunyi)"); return }
+		if len(args) < 2 {
+			fmt.Println("Usage: docufank wallet import <label> (private key diminta secara tersembunyi)")
+			return
+		}
 		privateKey, readErr := readPassword("Private key hex: ")
-		if readErr != nil { fmt.Println("Error:", readErr); return }
+		if readErr != nil {
+			fmt.Println("Error:", readErr)
+			return
+		}
 		acc, importErr := w.Import(args[1], strings.TrimSpace(string(privateKey)))
 		clearPassword(privateKey)
-		if importErr != nil { fmt.Println("Error:", importErr); return }
-		if saveErr := save(); saveErr != nil { fmt.Println("Error saving encrypted wallet:", saveErr); return }
+		if importErr != nil {
+			fmt.Println("Error:", importErr)
+			return
+		}
+		if saveErr := save(); saveErr != nil {
+			fmt.Println("Error saving encrypted wallet:", saveErr)
+			return
+		}
 		fmt.Printf("Imported: %s\n", acc.Address)
 
 	case "export":
@@ -430,18 +465,29 @@ func handleWallet(args []string) {
 		exportWallet := *w
 		exportWallet.Accounts = append([]wallet.Account(nil), w.Accounts...)
 		if !includePrivate {
-			for i := range exportWallet.Accounts { exportWallet.Accounts[i].Private = "" }
+			for i := range exportWallet.Accounts {
+				exportWallet.Accounts[i].Private = ""
+			}
 			fmt.Println("Private keys omitted. Use 'wallet export --private' only when absolutely necessary.")
 		}
 		data, marshalErr := json.MarshalIndent(exportWallet, "", "  ")
-		if marshalErr != nil { fmt.Println("Error:", marshalErr); return }
+		if marshalErr != nil {
+			fmt.Println("Error:", marshalErr)
+			return
+		}
 		fmt.Println(string(data))
 
 	case "scan":
 		c, loadErr := storage.Load(chainFile)
-		if loadErr != nil { fmt.Println("Error loading blockchain:", loadErr); return }
+		if loadErr != nil {
+			fmt.Println("Error loading blockchain:", loadErr)
+			return
+		}
 		result, scanErr := w.Scan(c)
-		if scanErr != nil { fmt.Println("Wallet scan failed:", scanErr); return }
+		if scanErr != nil {
+			fmt.Println("Wallet scan failed:", scanErr)
+			return
+		}
 		for _, account := range result.Accounts {
 			fmt.Printf("%s | %s | balance=%d DOCU | nonce=%d | txs=%d\n",
 				account.Label, account.Address, account.Balance, account.Nonce, len(account.Transactions))
