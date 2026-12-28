@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/docufank/docufank.chain/internal/storage"
+	"github.com/docufank/docufank.chain/internal/utxoblock"
 )
 
 func TestStrictJSONRejectsUnknownFields(t *testing.T) {
@@ -36,7 +37,6 @@ func TestStrictJSONAcceptsValidPayload(t *testing.T) {
 		t.Fatal("accepted flag was not decoded")
 	}
 }
-
 
 func TestVersionReportsGenesisTipHeight(t *testing.T) {
 	db, err := storage.NewDatabaseV2()
@@ -73,5 +73,32 @@ func TestNodeHeightReportsGenesisAsZero(t *testing.T) {
 	}
 	if got := node.Height(); got != 0 {
 		t.Fatalf("Height() = %d, want 0", got)
+	}
+}
+
+func TestValidateRemoteVersionAcceptsGenesisOnlyPeer(t *testing.T) {
+	remote := VersionPayload{
+		NetworkID:          NetworkID,
+		ProtocolVersion:    ProtocolVersion,
+		MinProtocolVersion: MinProtocolVersion,
+		GenesisHash:        utxoblock.GenesisHashV2,
+		Height:             0,
+		Tip:                utxoblock.GenesisHashV2,
+	}
+	if err := validateRemoteVersion(remote); err != nil {
+		t.Fatalf("genesis-only peer rejected: %v", err)
+	}
+}
+
+func TestValidateRemoteVersionRejectsWrongGenesis(t *testing.T) {
+	remote := VersionPayload{
+		NetworkID:          NetworkID,
+		ProtocolVersion:    ProtocolVersion,
+		MinProtocolVersion: MinProtocolVersion,
+		GenesisHash:        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		Tip:                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+	}
+	if err := validateRemoteVersion(remote); err == nil {
+		t.Fatal("peer with wrong Genesis should be rejected")
 	}
 }
