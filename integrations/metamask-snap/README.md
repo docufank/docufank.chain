@@ -45,7 +45,7 @@ npm install
 npm run dev
 ```
 
-Open the Vite URL shown by the terminal (normally `http://127.0.0.1:5173`). Select **Connect MetaMask Snap**, review the requested permissions, and approve. The companion dapp requests the local Snap at `local:http://localhost:8080`.
+Open the Vite URL shown by the terminal (normally `http://127.0.0.1:5173`). Select **Connect MetaMask Snap**, review the requested permissions, and approve. The companion dapp requests the local Snap at `local:http://localhost:8081`.
 
 After connecting, the dapp displays the separate DOCU address and public key. Enter a message and select **Review and sign message**. MetaMask displays a confirmation dialog; the signature is returned only after approval.
 
