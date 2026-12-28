@@ -83,8 +83,9 @@ func (n *Node) MineBlock(ctx context.Context, minerAddress string) (*utxoblock.B
 	}
 	reward := subsidy + totalFees
 	coinbase := utxo.Transaction{
-		Version:  1,
-		Coinbase: true,
+		Version:    1,
+		Coinbase:   true,
+		ExtraNonce: height,
 		Inputs:   []utxo.TxInput{},
 		Outputs:  []utxo.TxOutput{{Value: reward, Address: minerAddress}},
 	}
