@@ -100,7 +100,6 @@ func v2CommandExists() bool {
 	return err == nil
 }
 
-
 // runV2Node starts the Genesis-bound UTXO V2 P2P node. It refuses to start
 // unless the complete local chain has passed consensus replay verification.
 func runV2Node(args []string) {
