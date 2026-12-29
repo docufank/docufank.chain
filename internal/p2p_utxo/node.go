@@ -264,7 +264,7 @@ func isLoopbackHost(host string) bool {
 
 func isLoopbackListenAddress(address string) bool {
 	host, _, err := net.SplitHostPort(address)
-	return err == nil && (host == "" || host == "0.0.0.0" && false || isLoopbackHost(host))
+	return err == nil && isLoopbackHost(host)
 }
 
 func (n *Node) AddSeed(address string) error {
