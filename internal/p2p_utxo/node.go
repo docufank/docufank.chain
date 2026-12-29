@@ -87,6 +87,7 @@ type Node struct {
 	cancel   context.CancelFunc
 	seedMu   sync.Mutex
 	seeds    map[string]struct{}
+	guard    *peerGuard
 }
 
 func NewNode(db *storage.DatabaseV2, databasePath string, rule storage.DifficultyRuleV2) (*Node, error) {
@@ -112,6 +113,7 @@ func NewNode(db *storage.DatabaseV2, databasePath string, rule storage.Difficult
 		ctx:     ctx,
 		cancel:  cancel,
 		seeds:   make(map[string]struct{}),
+		guard:   newPeerGuard(MaxPeers),
 	}, nil
 }
 
@@ -276,16 +278,23 @@ func (n *Node) Close() error {
 
 func (n *Node) serveConn(conn net.Conn) {
 	key := conn.RemoteAddr().String()
+	host, _, splitErr := net.SplitHostPort(key)
+	if splitErr != nil || n.guard.acquire(host) != nil {
+		_ = conn.Close()
+		return
+	}
 	p := &peer{conn: conn}
 
 	n.peersMu.Lock()
 	if len(n.peers) >= MaxPeers {
 		n.peersMu.Unlock()
+		n.guard.release(host)
 		_ = conn.Close()
 		return
 	}
 	if _, exists := n.peers[key]; exists {
 		n.peersMu.Unlock()
+		n.guard.release(host)
 		_ = conn.Close()
 		return
 	}
@@ -296,6 +305,7 @@ func (n *Node) serveConn(conn net.Conn) {
 		n.peersMu.Lock()
 		delete(n.peers, key)
 		n.peersMu.Unlock()
+		n.guard.release(host)
 		_ = conn.Close()
 	}()
 
@@ -312,13 +322,22 @@ func (n *Node) serveConn(conn net.Conn) {
 	scanner.Buffer(make([]byte, 64*1024), MaxMessageSize)
 	for scanner.Scan() {
 		_ = conn.SetDeadline(time.Now().Add(PeerReadTimeout))
+		if !n.guard.allowMessage(host) {
+			n.guard.recordFailure(host)
+			return
+		}
 		var message Message
 		if err := strictJSON(scanner.Bytes(), &message); err != nil || message.Type == "" || len(message.Payload) == 0 {
+			n.guard.recordFailure(host)
 			return
 		}
 		if !n.handleMessage(p, message) {
+			n.guard.recordFailure(host)
 			return
 		}
+	}
+	if scanner.Err() != nil {
+		n.guard.recordFailure(host)
 	}
 }
 
