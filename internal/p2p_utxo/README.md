@@ -27,7 +27,9 @@ A fresh Genesis-only node (height 0) is a valid peer. A mismatched network or Ge
 - Executable command `serve-v2`, separate from legacy `serve`.
 - Multi-node tests for a higher-work fork reorganization and transaction relay.
 
-## Mutual TLS transport\n\nCall `Node.EnableMutualTLS(certFile, keyFile, caFile)` before `Listen`, `Connect`, or `AddSeed`. The node loads its own X.509 certificate/private key and a trusted CA bundle. Both sides must present certificates chaining to that CA; TLS 1.3 is the minimum and the dialer verifies the server name against the peer address.
+## Mutual TLS transport
+
+Call `Node.EnableMutualTLS(certFile, keyFile, caFile)` before `Listen`, `Connect`, or `AddSeed`. The node loads its own X.509 certificate/private key and a trusted CA bundle. Both sides must present certificates chaining to that CA; TLS 1.3 is the minimum and the dialer verifies the server name against the peer address.
 
 For explicit node-level authorization, call `Node.SetPeerCertificatePolicy(allowedSHA256, revokedSHA256)` after enabling TLS and before opening network connections. The allowlist must contain at least one SHA-256 fingerprint of an authorized peer leaf certificate (64 hexadecimal characters; colons are accepted). A fingerprint on the revocation list is rejected even if it is also allowlisted. The policy is checked on both inbound and outbound TLS handshakes. Policy updates are concurrency-safe and apply to new handshakes; existing connections must be closed/reconnected to enforce a newly revoked fingerprint immediately. This API is not yet wired to CLI flags.
 
