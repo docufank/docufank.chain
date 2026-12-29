@@ -57,8 +57,12 @@ The node refuses to start if the local V2 chain cannot pass full replay verifica
 This is an integration/test foundation, not a public-mainnet launch:
 - The current V2 difficulty rule remains fixed at difficulty 2; no dynamic difficulty adjustment is introduced here.
 - Full-chain sync is used instead of a headers-first/locator protocol and is capped at 100,000 blocks per peer sync.
-- TCP peers are not authenticated and transport is not encrypted.
-- Per-IP quotas, rate limiting, peer scoring/ban policy, and DoS hardening remain incomplete.
+- TCP peers are not authenticated and transport is not encrypted; do not expose this listener to untrusted public networks.
+- Enforces a maximum of 4 simultaneous connections per source IP and the configured global peer limit.
+- Applies a per-IP token bucket (120-message burst, 2 messages/second refill) to inbound protocol messages.
+- Quarantines an IP for 5 minutes after 3 malformed or protocol-invalid sessions/messages.
+- These controls are process-local and are not a substitute for firewall-level limits, authenticated transport, or distributed abuse detection.
+- Durable mempool persistence and a public transaction-submission RPC remain incomplete.
 - The UTXO mempool is in-memory; durable mempool persistence and a public transaction-submission RPC are not yet provided.
 - The CLI starts the P2P listener, but production service supervision, metrics, backups, and multi-region deployment are not configured.
 - V3 consensus activation, V3 mining rules, and V3 validation/replay are separate work and are not activated by this V2 node.
