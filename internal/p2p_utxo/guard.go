@@ -8,28 +8,28 @@ import (
 
 const (
 	maxConnectionsPerIP = 4
-	messageBurst = 120
+	messageBurst        = 120
 	messageRefillPerSec = 2.0
 	failureBanThreshold = 3
-	peerBanDuration = 5 * time.Minute
-	maxTrackedIPs = 4096
+	peerBanDuration     = 5 * time.Minute
+	maxTrackedIPs       = 4096
 )
 
 type guardedIP struct {
-	active int
-	failures int
+	active      int
+	failures    int
 	bannedUntil time.Time
-	tokens float64
-	lastRefill time.Time
-	lastSeen time.Time
+	tokens      float64
+	lastRefill  time.Time
+	lastSeen    time.Time
 }
 
 type peerGuard struct {
-	mu sync.Mutex
-	ips map[string]*guardedIP
-	active int
+	mu       sync.Mutex
+	ips      map[string]*guardedIP
+	active   int
 	maxPeers int
-	now func() time.Time
+	now      func() time.Time
 }
 
 func newPeerGuard(maxPeers int) *peerGuard {
