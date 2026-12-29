@@ -159,3 +159,51 @@ func TestPeerCertificatePolicyRejectsUnknownAndRevokedCertificates(t *testing.T)
 		t.Fatal("empty allowlist was accepted")
 	}
 }
+
+
+// TestPeerCertificatePolicyRejectsTLSHandshakes verifies that the policy is
+// enforced by the TLS transport itself, not only by the fingerprint helper.
+func TestPeerCertificatePolicyRejectsTLSHandshakes(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		revoked bool
+	}{
+		{name: "certificate_not_allowlisted"},
+		{name: "certificate_revoked", revoked: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			certFile, keyFile, caFile := writeTestTLSIdentity(t, dir)
+			certPEM, err := os.ReadFile(certFile)
+			if err != nil { t.Fatal(err) }
+			block, _ := pem.Decode(certPEM)
+			if block == nil { t.Fatal("test certificate PEM is invalid") }
+			cert, err := x509.ParseCertificate(block.Bytes)
+			if err != nil { t.Fatal(err) }
+			fingerprint := certificateFingerprint(cert.Raw)
+
+			server := newTLSNode(t, dir)
+			client := newTLSNode(t, dir)
+			defer server.Close()
+			defer client.Close()
+			if err := server.EnableMutualTLS(certFile, keyFile, caFile); err != nil { t.Fatal(err) }
+			if err := client.EnableMutualTLS(certFile, keyFile, caFile); err != nil { t.Fatal(err) }
+
+			allowed := []string{strings.Repeat("0", 64)}
+			var revoked []string
+			if test.revoked {
+				allowed = []string{fingerprint}
+				revoked = []string{fingerprint}
+			}
+			if err := server.SetPeerCertificatePolicy(allowed, revoked); err != nil { t.Fatal(err) }
+			if err := server.Listen("127.0.0.1:0"); err != nil { t.Fatal(err) }
+			server.peersMu.Lock()
+			address := server.listener.Addr().String()
+			server.peersMu.Unlock()
+
+			if err := client.Connect(address); err == nil {
+				t.Fatal("TLS connection accepted a peer certificate rejected by policy")
+			}
+		})
+	}
+}
