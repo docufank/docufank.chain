@@ -33,7 +33,11 @@ Call `Node.EnableMutualTLS(certFile, keyFile, caFile)` before `Listen`, `Connect
 
 For explicit node-level authorization, call `Node.SetPeerCertificatePolicy(allowedSHA256, revokedSHA256)` after enabling TLS and before opening network connections. The allowlist must contain at least one SHA-256 fingerprint of an authorized peer leaf certificate (64 hexadecimal characters; colons are accepted). A fingerprint on the revocation list is rejected even if it is also allowlisted. The policy is checked on both inbound and outbound TLS handshakes. Policy updates are concurrency-safe and apply to new handshakes; existing connections must be closed/reconnected to enforce a newly revoked fingerprint immediately. This API is not yet wired to CLI flags.
 
-Use a unique certificate/private key for every node and distribute only the CA certificate. Protect private-key files with operating-system permissions. For rotation, deploy the new certificate fingerprint to peer allowlists before switching the node certificate; remove the old fingerprint after all peers have rotated. Do not reuse the same node certificate across production peers.\n\nA node without mutual TLS may listen/connect only on loopback. Wildcard and non-loopback plaintext endpoints are rejected. Remote TLS peers require explicit certificate/CA configuration. Certificate fingerprint allowlisting is currently available through the Node API and still needs CLI configuration; until an allowlist is configured, CA-trusted certificates are accepted.\n\n## Start a local node
+Use a unique certificate/private key for every node and distribute only the CA certificate. Protect private-key files with operating-system permissions. For rotation, deploy the new certificate fingerprint to peer allowlists before switching the node certificate; remove the old fingerprint after all peers have rotated. Do not reuse the same node certificate across production peers.
+
+A node without mutual TLS may listen/connect only on loopback. Wildcard and non-loopback plaintext endpoints are rejected. Remote TLS peers require explicit certificate/CA configuration. Certificate fingerprint allowlisting is currently available through the Node API and still needs CLI configuration; until an allowlist is configured, CA-trusted certificates are accepted.
+
+## Start a local node
 
 Initialize a new V2 database only if one does not already exist:
 
