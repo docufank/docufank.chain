@@ -1,0 +1,23 @@
+services:
+  docufank-node:
+    image: ghcr.io/docufank/docufank-node:latest
+    container_name: docufank-node
+    restart: unless-stopped
+    command:
+      - serve-v2
+      - 0.0.0.0:18334
+      - ${DOCUFANK_SEEDS:-}
+      - /data/chain-v2.json
+      - --tls-cert
+      - /certs/node.crt
+      - --tls-key
+      - /certs/node.key
+      - --tls-ca
+      - /certs/network-ca.crt
+      - --tls-allowlist
+      - /certs/allowed-peers.txt
+    ports:
+      - "18334:18334/tcp"
+    volumes:
+      - ./docufank-data:/data
+      - ./node-config:/certs:ro
