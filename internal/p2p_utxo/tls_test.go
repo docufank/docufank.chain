@@ -1,0 +1,113 @@
+package p2p_utxo
+
+import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
+	"net"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/docufank/docufank.chain/internal/storage"
+)
+
+func writeTestTLSIdentity(t *testing.T, dir string) (string, string, string) {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject: pkix.Name{CommonName: "docufank-p2p-test"},
+		DNSNames: []string{"localhost"},
+		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")},
+		NotBefore: time.Now().Add(-time.Minute),
+		NotAfter: time.Now().Add(time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
+		BasicConstraintsValid: true,
+		IsCA: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPath := filepath.Join(dir, "peer.crt")
+	keyPath := filepath.Join(dir, "peer.key")
+	caPath := filepath.Join(dir, "ca.crt")
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
+	for path, data := range map[string][]byte{certPath: certPEM, caPath: certPEM, keyPath: keyPEM} {
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return certPath, keyPath, caPath
+}
+
+func newTLSNode(t *testing.T, dir string) *Node {
+	t.Helper()
+	db, err := storage.NewDatabaseV2()
+	if err != nil {
+		t.Fatal(err)
+	}
+	node, err := NewNode(db, filepath.Join(dir, "chain.json"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return node
+}
+
+func TestMutualTLSConnectsV2Peers(t *testing.T) {
+	dir := t.TempDir()
+	cert, key, ca := writeTestTLSIdentity(t, dir)
+	server := newTLSNode(t, dir)
+	client := newTLSNode(t, dir)
+	defer server.Close()
+	defer client.Close()
+	if err := server.EnableMutualTLS(cert, key, ca); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.EnableMutualTLS(cert, key, ca); err != nil {
+		t.Fatal(err)
+	}
+	if err := server.Listen("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	server.peersMu.Lock()
+	address := server.listener.Addr().String()
+	server.peersMu.Unlock()
+	if err := client.Connect(address); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if server.Peers() == 1 && client.Peers() == 1 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("mutual TLS peers did not complete protocol handshake (server=%d client=%d)", server.Peers(), client.Peers())
+}
+
+func TestPlaintextWildcardListenerIsRejected(t *testing.T) {
+	node := newTLSNode(t, t.TempDir())
+	defer node.Close()
+	if err := node.Listen(":0"); err == nil {
+		t.Fatal("wildcard plaintext listener must be rejected")
+	}
+}
+
+func TestPlaintextLoopbackListenerRemainsAvailableForLocalTests(t *testing.T) {
+	node := newTLSNode(t, t.TempDir())
+	defer node.Close()
+	if err := node.Listen("127.0.0.1:0"); err != nil {
+		t.Fatalf("loopback listener rejected: %v", err)
+	}
+}
