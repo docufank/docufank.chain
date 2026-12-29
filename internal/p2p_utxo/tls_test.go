@@ -2,18 +2,17 @@ package p2p_utxo
 
 import (
 	"crypto/rand"
-	"crypto/tls"
 	"crypto/rsa"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
-	"encoding/hex"
 	"math/big"
 	"net"
 	"os"
 	"path/filepath"
-	"testing"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/docufank/docufank.chain/internal/storage"
@@ -150,7 +149,7 @@ func TestPeerCertificatePolicyRejectsUnknownAndRevokedCertificates(t *testing.T)
 	if err := node.verifyPeerCertificate(state); err == nil {
 		t.Fatal("revoked certificate was accepted")
 	}
-	if err := node.SetPeerCertificatePolicy([]string{hex.EncodeToString(make([]byte, 32))}, nil); err != nil {
+	if err := node.SetPeerCertificatePolicy([]string{strings.ToUpper(fingerprint[:2]) + ":" + fingerprint[2:]}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := node.SetPeerCertificatePolicy([]string{"not-a-fingerprint"}, nil); err == nil {
