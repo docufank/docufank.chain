@@ -74,7 +74,7 @@ func buildState(c *chain.Chain) *state.State {
 func main() {
 	if len(os.Args) < 2 {
 		fmt.Println("Usage: docufank <wallet|add|verify|list|balance|state|tx|mempool|mine|fund|init-v2|balance-v2|serve-v2|mine-v2> [args]")
-		fmt.Println("V2: init-v2 [database-path] | serve-v2 [listen-address] [seed-host:port,...] [database-path] [--tls-cert FILE --tls-key FILE --tls-ca FILE] [--tls-allowlist FILE] [--tls-revoked FILE] | mine-v2 <miner-address> [database-path] [listen-address] [seed-host:port,...] [--tls-cert FILE --tls-key FILE --tls-ca FILE]")
+		fmt.Println("V2: init-v2 [database-path] | serve-v2 [listen-address] [seed-host:port,...] [database-path] [--tls-cert FILE --tls-key FILE --tls-ca FILE] [--tls-allowlist FILE] [--tls-revoked FILE] | mine-v2 <miner-address> [database-path] [listen-address] [seed-host:port,...] [--tls-cert FILE --tls-key FILE --tls-ca FILE --tls-allowlist FILE --tls-revoked FILE]")
 		return
 	}
 
