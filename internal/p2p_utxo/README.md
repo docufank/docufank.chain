@@ -1,6 +1,6 @@
 # docufank UTXO V2 P2P
 
-This package runs a separate Genesis-bound TCP P2P network for the UTXO V2 ledger. It does not replace or modify the legacy account-chain P2P package.
+This package runs a separate Genesis-bound P2P network for the UTXO V2 ledger. It does not replace or modify the legacy account-chain P2P package. TCP is protected by mutual TLS 1.3 when configured; plaintext is restricted to explicit loopback listeners/connections.
 
 ## Network identity
 
@@ -27,7 +27,7 @@ A fresh Genesis-only node (height 0) is a valid peer. A mismatched network or Ge
 - Executable command `serve-v2`, separate from legacy `serve`.
 - Multi-node tests for a higher-work fork reorganization and transaction relay.
 
-## Start a local node
+## Mutual TLS transport\n\nCall `Node.EnableMutualTLS(certFile, keyFile, caFile)` before `Listen`, `Connect`, or `AddSeed`. The node loads its own X.509 certificate/private key and a trusted CA bundle. Both sides must present certificates chaining to that CA; TLS 1.3 is the minimum and the dialer verifies the server name against the peer address. Use a unique certificate/private key for every node and distribute only the CA certificate. Protect private-key files with operating-system permissions and rotate/revoke certificates through the CA process. Do not reuse the same node certificate across production peers.\n\nA node without mutual TLS may listen/connect only on loopback. Wildcard and non-loopback plaintext endpoints are rejected. Existing `serve-v2` CLI wiring still needs explicit certificate/CA configuration before remote TLS peers can be used; until that CLI configuration is added, use loopback only.\n\n## Start a local node
 
 Initialize a new V2 database only if one does not already exist:
 
@@ -38,14 +38,14 @@ go run ./cmd/docufank init-v2
 Start the first node listening on TCP port 18334:
 
 ```bash
-go run ./cmd/docufank serve-v2 :18334
+go run ./cmd/docufank serve-v2 127.0.0.1:18334
 ```
 
 In a second terminal, create a separate Genesis database and start the second node:
 
 ```bash
 go run ./cmd/docufank init-v2 chain-v2-node2.json
-go run ./cmd/docufank serve-v2 :18335 127.0.0.1:18334 chain-v2-node2.json
+go run ./cmd/docufank serve-v2 127.0.0.1:18335 127.0.0.1:18334 chain-v2-node2.json
 ```
 
 Each process must use its own database file. Do not run two node processes against the same `chain-v2.json` file.
@@ -57,7 +57,7 @@ The node refuses to start if the local V2 chain cannot pass full replay verifica
 This is an integration/test foundation, not a public-mainnet launch:
 - The current V2 difficulty rule remains fixed at difficulty 2; no dynamic difficulty adjustment is introduced here.
 - Full-chain sync is used instead of a headers-first/locator protocol and is capped at 100,000 blocks per peer sync.
-- TCP peers are not authenticated and transport is not encrypted; do not expose this listener to untrusted public networks.
+- Mutual TLS 1.3 with CA-verified client and server certificates is available through `Node.EnableMutualTLS`; the current `serve-v2` CLI does not yet expose certificate/CA flags. Non-loopback plaintext is rejected.
 - Enforces a maximum of 4 simultaneous connections per source IP and the configured global peer limit.
 - Applies a per-IP token bucket (120-message burst, 2 messages/second refill) to inbound protocol messages.
 - Quarantines an IP for 5 minutes after 3 malformed or protocol-invalid sessions/messages.
@@ -67,4 +67,4 @@ This is an integration/test foundation, not a public-mainnet launch:
 - The CLI starts the P2P listener, but production service supervision, metrics, backups, and multi-region deployment are not configured.
 - V3 consensus activation, V3 mining rules, and V3 validation/replay are separate work and are not activated by this V2 node.
 
-Keep the listener on localhost or a trusted private test network until the remaining security work and independent review are complete. A green CI run is not proof of a live public network.
+Keep the listener on localhost until mutual TLS is configured by the running service and the remaining security work and independent review are complete. A green CI run is not proof of a live public network.
