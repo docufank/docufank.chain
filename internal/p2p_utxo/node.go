@@ -265,7 +265,9 @@ func isLoopbackListenAddress(address string) bool {
 	return err == nil && isLoopbackHost(host)
 }
 
-// AddSeed registers a bootstrap peer and maintains a reconnect loop.\n// The peer list is bounded and only accepts host:port TCP endpoints.\nfunc (n *Node) AddSeed(address string) error {
+// AddSeed registers a bootstrap peer and maintains a reconnect loop.
+// The peer list is bounded and only accepts host:port TCP endpoints.
+func (n *Node) AddSeed(address string) error {
 	if err := validatePeerAddress(address); err != nil {
 		return err
 	}
