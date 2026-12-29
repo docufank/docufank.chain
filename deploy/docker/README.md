@@ -38,22 +38,57 @@ The published image supports Linux AMD64 and ARM64.
 
 ## Initialize a node database once
 
-Create a persistent directory on the host, then initialize a V2 database in
-that directory. Initialization is deliberately a separate command: containers
-must not silently create or replace chain state when they start.
+Create a persistent directory on the host, ensure it is writable by the
+container's unprivileged UID (65532), then initialize the V2 database:
 
 ```sh
 mkdir -p "$PWD/docufank-data"
+sudo chown -R 65532:65532 "$PWD/docufank-data"
 docker run --rm \
   -v "$PWD/docufank-data:/data" \
   ghcr.io/docufank/docufank-node:latest \
   init-v2 /data/chain-v2.json
 ```
 
-The program refuses to initialize over an existing database. Back up the
-database before any manual maintenance.
+Initialization is deliberately separate: containers must not silently create
+or replace chain state when they start. The program refuses to initialize over
+an existing database. Back up the database before manual maintenance.
 
-## Run the P2P node
+## Safe local-only mode
+
+The image's default command binds to loopback inside the container:
+
+```sh
+docufank serve-v2 127.0.0.1:18334 "" /data/chain-v2.json
+```
+
+This is intentionally local-only. It does not expose a public P2P listener.
+The V2 transport rejects plaintext P2P listeners on non-loopback addresses.
+Do not change the bind address to `0.0.0.0` unless mutual TLS is configured.
+
+## Join the real P2P network with mutual TLS
+
+Before opening a public P2P listener, obtain a node certificate and private
+key signed by the network CA, the CA certificate, and a peer fingerprint
+allowlist from the network operator. The certificate must contain the DNS
+name or IP address that other peers use to connect to this node. The allowlist
+contains SHA-256 fingerprints of the peer leaf certificates, one per line.
+
+Keep all certificates and private keys on the host. Do not bake them into the
+image, commit them to Git, or send private keys to other node operators.
+
+Example directory layout:
+
+```text
+node-config/
+  node.crt
+  node.key
+  network-ca.crt
+  allowed-peers.txt
+  revoked-peers.txt   # optional
+```
+
+Run a network node (replace the seed address with a real, trusted peer):
 
 ```sh
 docker run -d \
@@ -61,65 +96,31 @@ docker run -d \
   --restart unless-stopped \
   -p 18334:18334/tcp \
   -v "$PWD/docufank-data:/data" \
-  ghcr.io/docufank/docufank-node:latest
-```
-
-The default container command is:
-
-```sh
-docufank serve-v2 0.0.0.0:18334 "" /data/chain-v2.json
-```
-
-The empty seed argument means no seed peer is configured yet. Add known,
-trusted peers by replacing the command, for example:
-
-```sh
-docker run -d \
-  --name docufank-node \
-  --restart unless-stopped \
-  -p 18334:18334/tcp \
-  -v "$PWD/docufank-data:/data" \
+  -v "$PWD/node-config:/certs:ro" \
   ghcr.io/docufank/docufank-node:latest \
-  serve-v2 0.0.0.0:18334 "peer.example.org:18334" /data/chain-v2.json
+  serve-v2 0.0.0.0:18334 "seed.example.org:18334" /data/chain-v2.json \
+  --tls-cert /certs/node.crt \
+  --tls-key /certs/node.key \
+  --tls-ca /certs/network-ca.crt \
+  --tls-allowlist /certs/allowed-peers.txt
 ```
 
-Do not expose a node to the public internet until its peer TLS identity and
-allowlist are configured. For production peer connections, mount the node's
-certificate, private key, CA certificate, allowlist, and optional revocation
-file read-only, then pass the corresponding `--tls-cert`, `--tls-key`,
-`--tls-ca`, `--tls-allowlist`, and `--tls-revoked` flags after the
-positional arguments. Keep private keys outside the image and repository.
+Add `--tls-revoked /certs/revoked-peers.txt` after the allowlist when using
+a revocation file. The revocation list takes precedence over the allowlist.
+The peer policy applies to new TLS handshakes; existing connections must be
+recycled after revocation changes.
 
-The container runs as an unprivileged user. Ensure the host data directory is
-writable by the container user (UID 65532), for example on Linux:
-
-```sh
-sudo chown -R 65532:65532 "$PWD/docufank-data"
-```
+The node certificate's SAN must match the host used in the seed address.
+Configure firewall rules to allow inbound TCP 18334 only when you intend to
+operate a publicly reachable peer. A node behind NAT/CGNAT may make outbound
+connections but may not accept inbound connections.
 
 ## Docker Compose
 
-Create `compose.yaml`:
-
-```yaml
-services:
-  docufank-node:
-    image: ghcr.io/docufank/docufank-node:latest
-    container_name: docufank-node
-    restart: unless-stopped
-    command:
-      - serve-v2
-      - 0.0.0.0:18334
-      - ""
-      - /data/chain-v2.json
-    ports:
-      - "18334:18334/tcp"
-    volumes:
-      - ./docufank-data:/data
-```
-
-Initialize the database before the first `docker compose up -d` using the
-one-time initialization command above.
+A ready-to-edit TLS-enabled example is provided in
+[`compose.yaml`](./compose.yaml). Set `DOCUFANK_SEEDS` to a comma-separated
+list of trusted seed endpoints before starting it. Initialize the database
+first using the one-time command above.
 
 ## Publishing and package visibility
 
@@ -145,9 +146,8 @@ move `latest`.
   wallets, or existing chain data.
 - Every operator must use the same V2 network and verified chain rules.
 - The database is persistent host data, not part of the container image.
-- A node behind NAT/CGNAT may make outbound peer connections but may not accept
-  inbound connections. At least some reachable community nodes are needed for
-  reliable peer discovery; this design does not magically create bootnodes.
+- This image does not include a public bootnode or guarantee peer discovery.
+  The community still needs reachable, trusted seed nodes.
 - Do not put TLS private keys, wallet files, or live blockchain databases in
   Docker build context, image layers, or Git.
 - GHCR distributes the software only. It does not host or operate blockchain
