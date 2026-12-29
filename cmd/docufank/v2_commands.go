@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -24,6 +25,8 @@ type v2TransportOptions struct {
 	certFile string
 	keyFile  string
 	caFile   string
+	allowlistFile string
+	revokedFile string
 }
 
 // parseV2TransportOptions removes optional TLS flags while preserving the
@@ -33,7 +36,7 @@ func parseV2TransportOptions(args []string) ([]string, v2TransportOptions, error
 	var options v2TransportOptions
 	for i := 0; i < len(args); i++ {
 		option := args[i]
-		if option != "--tls-cert" && option != "--tls-key" && option != "--tls-ca" {
+		if option != "--tls-cert" && option != "--tls-key" && option != "--tls-ca" && option != "--tls-allowlist" && option != "--tls-revoked" {
 			if strings.HasPrefix(option, "--tls-") {
 				return nil, options, fmt.Errorf("unknown TLS option: %s", option)
 			}
@@ -51,6 +54,10 @@ func parseV2TransportOptions(args []string) ([]string, v2TransportOptions, error
 			options.keyFile = args[i]
 		case "--tls-ca":
 			options.caFile = args[i]
+		case "--tls-allowlist":
+			options.allowlistFile = args[i]
+		case "--tls-revoked":
+			options.revokedFile = args[i]
 		}
 	}
 	count := 0
@@ -60,12 +67,71 @@ func parseV2TransportOptions(args []string) ([]string, v2TransportOptions, error
 	if count != 0 && count != 3 {
 		return nil, options, errors.New("TLS requires --tls-cert, --tls-key, and --tls-ca together")
 	}
+	if (options.allowlistFile != "" || options.revokedFile != "") && options.certFile == "" {
+		return nil, options, errors.New("peer certificate policy requires mutual TLS flags")
+	}
+	if options.revokedFile != "" && options.allowlistFile == "" {
+		return nil, options, errors.New("--tls-revoked requires --tls-allowlist")
+	}
 	return positional, options, nil
 }
 
+// readV2FingerprintFile reads one SHA-256 certificate fingerprint per line.
+// Blank lines and lines beginning with # are ignored.
+func readV2FingerprintFile(path string) ([]string, error) {
+	if path == "" {
+		return nil, nil
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("open fingerprint file %q: %w", path, err)
+	}
+	defer file.Close()
+
+	var fingerprints []string
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 1024), 4096)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if len(fingerprints) >= 4096 {
+			return nil, fmt.Errorf("fingerprint file %q exceeds 4096 entries", path)
+		}
+		fingerprints = append(fingerprints, line)
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("read fingerprint file %q: %w", path, err)
+	}
+	return fingerprints, nil
+}
+
 func configureV2Transport(node *p2p_utxo.Node, options v2TransportOptions) error {
-	if options.certFile == "" { return nil }
-	return node.EnableMutualTLS(options.certFile, options.keyFile, options.caFile)
+	if options.certFile == "" {
+		if options.allowlistFile != "" || options.revokedFile != "" {
+			return errors.New("peer certificate policy requires mutual TLS")
+		}
+		return nil
+	}
+	if err := node.EnableMutualTLS(options.certFile, options.keyFile, options.caFile); err != nil {
+		return err
+	}
+	if options.allowlistFile == "" && options.revokedFile == "" {
+		return nil
+	}
+	allowed, err := readV2FingerprintFile(options.allowlistFile)
+	if err != nil {
+		return err
+	}
+	revoked, err := readV2FingerprintFile(options.revokedFile)
+	if err != nil {
+		return err
+	}
+	if err := node.SetPeerCertificatePolicy(allowed, revoked); err != nil {
+		return fmt.Errorf("configure peer certificate policy: %w", err)
+	}
+	return nil
 }
 
 // runV2Init membuat database V2 baru dari Genesis.
@@ -156,7 +222,7 @@ func runV2Mine(args []string) {
 	args, transport, parseErr := parseV2TransportOptions(args)
 	if parseErr != nil { fmt.Println("Opsi transport tidak valid:", parseErr); return }
 	if len(args) < 1 || strings.TrimSpace(args[0]) == "" {
-		fmt.Println("Usage: docufank mine-v2 <miner-address> [database-path] [listen-address] [seed-host:port,...] [--tls-cert FILE --tls-key FILE --tls-ca FILE]")
+		fmt.Println("Usage: docufank mine-v2 <miner-address> [database-path] [listen-address] [seed-host:port,...] [--tls-cert FILE --tls-key FILE --tls-ca FILE] [--tls-allowlist FILE] [--tls-revoked FILE]")
 		return
 	}
 	minerAddress := strings.TrimSpace(args[0])
