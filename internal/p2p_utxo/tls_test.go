@@ -3,6 +3,7 @@ package p2p_utxo
 import (
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -10,6 +11,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,6 +79,15 @@ func TestMutualTLSConnectsV2Peers(t *testing.T) {
 	if err := client.EnableMutualTLS(cert, key, ca); err != nil {
 		t.Fatal(err)
 	}
+	certPEM, err := os.ReadFile(cert)
+	if err != nil { t.Fatal(err) }
+	block, _ := pem.Decode(certPEM)
+	if block == nil { t.Fatal("test certificate PEM is invalid") }
+	parsed, err := x509.ParseCertificate(block.Bytes)
+	if err != nil { t.Fatal(err) }
+	fingerprint := certificateFingerprint(parsed.Raw)
+	if err := server.SetPeerCertificatePolicy([]string{fingerprint}, nil); err != nil { t.Fatal(err) }
+	if err := client.SetPeerCertificatePolicy([]string{fingerprint}, nil); err != nil { t.Fatal(err) }
 	if err := server.Listen("127.0.0.1:0"); err != nil {
 		t.Fatal(err)
 	}
@@ -109,5 +120,42 @@ func TestPlaintextLoopbackListenerRemainsAvailableForLocalTests(t *testing.T) {
 	defer node.Close()
 	if err := node.Listen("127.0.0.1:0"); err != nil {
 		t.Fatalf("loopback listener rejected: %v", err)
+	}
+}
+
+
+func TestPeerCertificatePolicyRejectsUnknownAndRevokedCertificates(t *testing.T) {
+	node := newTLSNode(t, t.TempDir())
+	defer node.Close()
+	certPEM, _, _ := writeTestTLSIdentity(t, t.TempDir())
+	data, err := os.ReadFile(certPEM)
+	if err != nil { t.Fatal(err) }
+	block, _ := pem.Decode(data)
+	if block == nil { t.Fatal("test certificate PEM is invalid") }
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil { t.Fatal(err) }
+	fingerprint := certificateFingerprint(cert.Raw)
+
+	if err := node.SetPeerCertificatePolicy([]string{strings.Repeat("0", 64)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	state := tls.ConnectionState{PeerCertificates: []*x509.Certificate{cert}}
+	if err := node.verifyPeerCertificate(state); err == nil {
+		t.Fatal("certificate outside allowlist was accepted")
+	}
+	if err := node.SetPeerCertificatePolicy([]string{fingerprint}, []string{fingerprint}); err != nil {
+		t.Fatal(err)
+	}
+	if err := node.verifyPeerCertificate(state); err == nil {
+		t.Fatal("revoked certificate was accepted")
+	}
+	if err := node.SetPeerCertificatePolicy([]string{strings.ToUpper(fingerprint[:2]) + ":" + fingerprint[2:]}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := node.SetPeerCertificatePolicy([]string{"not-a-fingerprint"}, nil); err == nil {
+		t.Fatal("malformed fingerprint was accepted")
+	}
+	if err := node.SetPeerCertificatePolicy(nil, nil); err == nil {
+		t.Fatal("empty allowlist was accepted")
 	}
 }

@@ -94,6 +94,9 @@ type Node struct {
 	tlsCert  tls.Certificate
 	tlsRoots *x509.CertPool
 	tlsOn    bool
+	peerPolicyMu      sync.RWMutex
+	allowedPeerCerts  map[string]struct{}
+	revokedPeerCerts  map[string]struct{}
 }
 
 func NewNode(db *storage.DatabaseV2, databasePath string, rule storage.DifficultyRuleV2) (*Node, error) {
@@ -219,6 +222,7 @@ func (n *Node) serverTLSConfig() *tls.Config {
 		Certificates: []tls.Certificate{n.tlsCert},
 		ClientAuth: tls.RequireAndVerifyClientCert,
 		ClientCAs: n.tlsRoots,
+		VerifyConnection: n.verifyPeerCertificate,
 	}
 }
 
@@ -243,6 +247,7 @@ func (n *Node) dialPeer(address string) (net.Conn, error) {
 		Certificates: []tls.Certificate{cert},
 		RootCAs: roots,
 		ServerName: host,
+		VerifyConnection: n.verifyPeerCertificate,
 	}
 	dialer := &net.Dialer{Timeout: HandshakeTimeout}
 	conn, err := tls.DialWithDialer(dialer, "tcp", address, config)
