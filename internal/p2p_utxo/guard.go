@@ -39,11 +39,26 @@ func newPeerGuard(maxPeers int) *peerGuard {
 }
 
 func (g *peerGuard) entry(ip string) *guardedIP {
+	now := g.now()
 	state := g.ips[ip]
 	if state == nil {
-		state = &guardedIP{tokens: messageBurst, lastRefill: g.now()}
+		// Bound memory use from unique source IPs. Only idle entries are
+		// eligible for eviction; active peers are never evicted here.
+		if len(g.ips) >= maxTrackedIPs {
+			for candidateIP, candidate := range g.ips {
+				if candidate.active == 0 && !now.Before(candidate.bannedUntil) &&
+					now.Sub(candidate.lastSeen) > 10*time.Minute {
+					delete(g.ips, candidateIP)
+				}
+			}
+		}
+		if len(g.ips) >= maxTrackedIPs {
+			return nil
+		}
+		state = &guardedIP{tokens: messageBurst, lastRefill: now}
 		g.ips[ip] = state
 	}
+	state.lastSeen = now
 	return state
 }
 
@@ -55,6 +70,9 @@ func (g *peerGuard) acquire(ip string) error {
 	defer g.mu.Unlock()
 	now := g.now()
 	state := g.entry(ip)
+	if state == nil {
+		return errors.New("peer guard tracking capacity reached")
+	}
 	if now.Before(state.bannedUntil) {
 		return errors.New("peer IP is temporarily banned")
 	}
@@ -90,6 +108,9 @@ func (g *peerGuard) allowMessage(ip string) bool {
 	defer g.mu.Unlock()
 	now := g.now()
 	state := g.entry(ip)
+	if state == nil {
+		return false
+	}
 	if now.Before(state.bannedUntil) {
 		return false
 	}
@@ -115,6 +136,9 @@ func (g *peerGuard) recordFailure(ip string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	state := g.entry(ip)
+	if state == nil {
+		return
+	}
 	state.failures++
 	if state.failures >= failureBanThreshold {
 		state.bannedUntil = g.now().Add(peerBanDuration)
