@@ -1,0 +1,24 @@
+.git
+.github
+.gitignore
+
+# Local blockchain and wallet state must never enter an image.
+chain*.json
+wallet*.json
+mempool*.json
+*.key
+*.pem
+*.crt
+*.cer
+*.p12
+*.pfx
+*.keystore
+
+# Local build output and editor files.
+bin/
+dist/
+coverage/
+tmp/
+*.log
+.DS_Store
+Thumbs.db
