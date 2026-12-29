@@ -94,9 +94,9 @@ type Node struct {
 	tlsCert  tls.Certificate
 	tlsRoots *x509.CertPool
 	tlsOn    bool
-	peerPolicyMu sync.RWMutex
-	allowedPeerCerts map[string]struct{}
-	revokedPeerCerts map[string]struct{}
+	peerPolicyMu      sync.RWMutex
+	allowedPeerCerts  map[string]struct{}
+	revokedPeerCerts  map[string]struct{}
 }
 
 func NewNode(db *storage.DatabaseV2, databasePath string, rule storage.DifficultyRuleV2) (*Node, error) {
