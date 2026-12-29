@@ -2,16 +2,16 @@ package p2p_utxo
 
 import (
 	"bufio"
-	"crypto/tls"
-	"crypto/x509"
-	"os"
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -185,8 +185,6 @@ func (n *Node) Connect(address string) error {
 	return nil
 }
 
-// AddSeed registers a bootstrap peer and maintains a reconnect loop.
-// The peer list is bounded and only accepts host:port TCP endpoints.
 // EnableMutualTLS configures certificate-authenticated TLS 1.3 for inbound and
 // outbound V2 P2P connections. The certificate must be signed by caFile, and
 // every peer must present a certificate signed by the same trusted CA.
@@ -267,7 +265,7 @@ func isLoopbackListenAddress(address string) bool {
 	return err == nil && isLoopbackHost(host)
 }
 
-func (n *Node) AddSeed(address string) error {
+// AddSeed registers a bootstrap peer and maintains a reconnect loop.\n// The peer list is bounded and only accepts host:port TCP endpoints.\nfunc (n *Node) AddSeed(address string) error {
 	if err := validatePeerAddress(address); err != nil {
 		return err
 	}
