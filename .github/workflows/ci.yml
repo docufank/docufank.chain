@@ -7,6 +7,8 @@ on:
   pull_request:
     branches:
       - main
+      - feat/p2p-full-block-sync-replay
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,11 +35,15 @@ jobs:
           if [ -n "$files" ]; then
             echo "Go files need formatting:"
             echo "$files"
+            while IFS= read -r file; do gofmt -d "$file"; done <<< "$files"
             exit 1
           fi
 
       - name: Run tests
         run: go test -v ./...
+
+      - name: Run race tests for P2P and UTXO mempool
+        run: go test -race ./internal/p2p_utxo/... ./internal/utxomempool/...
 
       - name: Run go vet
         run: go vet ./...

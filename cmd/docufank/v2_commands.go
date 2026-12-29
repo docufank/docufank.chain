@@ -1,10 +1,16 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
 
+	"github.com/docufank/docufank.chain/internal/p2p_utxo"
 	"github.com/docufank/docufank.chain/internal/storage"
 )
 
@@ -14,8 +20,12 @@ const founderV2Address = "df19ae828a3ae5cfa28ec9db63d9048fadd9fd1916f"
 
 // runV2Init membuat database V2 baru dari Genesis.
 // Database yang sudah ada tidak akan ditimpa.
-func runV2Init() {
-	db, err := storage.InitializeV2(chainV2File)
+func runV2Init(args []string) {
+	databasePath := chainV2File
+	if len(args) > 0 && args[0] != "" {
+		databasePath = args[0]
+	}
+	db, err := storage.InitializeV2(databasePath)
 	if err != nil {
 		if err == storage.ErrV2FileExists {
 			fmt.Println("Database V2 sudah ada. Tidak ada saldo yang ditambahkan ulang.")
@@ -28,7 +38,7 @@ func runV2Init() {
 	}
 
 	fmt.Println("Genesis V2 berhasil dibuat.")
-	fmt.Println("Database       :", chainV2File)
+	fmt.Println("Database       :", databasePath)
 	fmt.Println("Genesis hash   :", db.GenesisHash)
 	fmt.Println("Founder address:", founderV2Address)
 	fmt.Println("Total issued   :", db.TotalIssued, "duf")
@@ -36,7 +46,7 @@ func runV2Init() {
 	fmt.Println("UTXO count     :", len(db.UTXOs))
 	fmt.Println()
 	fmt.Println("Periksa saldo dengan:")
-	fmt.Println("go run ./cmd/docufank balance-v2", founderV2Address)
+	fmt.Println("go run ./cmd/docufank balance-v2", founderV2Address, "(default database)")
 }
 
 // runV2Balance membaca saldo dari UTXO database V2.
@@ -90,7 +100,134 @@ func runV2Balance(args []string) {
 	}
 }
 
+// runV2Mine starts a short-lived P2P node, mines one V2 block to the
+// explicitly supplied payout address, and broadcasts it to ready peers.
+func runV2Mine(args []string) {
+	if len(args) < 1 || strings.TrimSpace(args[0]) == "" {
+		fmt.Println("Usage: docufank mine-v2 <miner-address> [database-path] [listen-address] [seed-host:port,...]")
+		return
+	}
+	minerAddress := strings.TrimSpace(args[0])
+	databasePath := chainV2File
+	listenAddress := ":18334"
+	if len(args) > 1 && args[1] != "" {
+		databasePath = args[1]
+	}
+	if len(args) > 2 && args[2] != "" {
+		listenAddress = args[2]
+	}
+
+	db, _, err := storage.LoadV2Verified(databasePath, storage.ConsensusDifficultyRuleV2)
+	if err != nil {
+		fmt.Println("Gagal memuat blockchain V2 terverifikasi:", err)
+		return
+	}
+	node, err := p2p_utxo.NewNode(db, databasePath, storage.ConsensusDifficultyRuleV2)
+	if err != nil {
+		fmt.Println("Gagal membuat node mining V2:", err)
+		return
+	}
+	defer node.Close()
+	if err := node.Listen(listenAddress); err != nil {
+		fmt.Println("Gagal membuka listener P2P V2:", err)
+		return
+	}
+	if len(args) > 3 && strings.TrimSpace(args[3]) != "" {
+		for _, seed := range strings.Split(args[3], ",") {
+			seed = strings.TrimSpace(seed)
+			if seed == "" {
+				continue
+			}
+			if err := node.AddSeed(seed); err != nil {
+				fmt.Println("Seed peer ditolak:", seed, err)
+				return
+			}
+		}
+		deadline := time.Now().Add(15 * time.Second)
+		for node.Peers() == 0 && time.Now().Before(deadline) {
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	block, err := node.MineOnce(minerAddress)
+	if err != nil {
+		fmt.Println("Mining V2 gagal:", err)
+		return
+	}
+	fmt.Println("Blok V2 berhasil ditambang dan disimpan.")
+	fmt.Println("Height       :", block.Height)
+	fmt.Println("Block hash   :", block.Hash)
+	fmt.Println("Miner payout :", minerAddress)
+	fmt.Println("Difficulty   :", block.Difficulty)
+	fmt.Println("Peers ready  :", node.Peers())
+	fmt.Println("Database     :", databasePath)
+	if node.Peers() == 0 {
+		fmt.Println("PERINGATAN: blok tersimpan lokal; belum ada peer siap untuk menerima relay.")
+	}
+	time.Sleep(500 * time.Millisecond)
+}
+
 func v2CommandExists() bool {
 	_, err := os.Stat(chainV2File)
 	return err == nil
+}
+
+// runV2Node starts the Genesis-bound UTXO V2 P2P node. It refuses to start
+// unless the complete local chain has passed consensus replay verification.
+func runV2Node(args []string) {
+	listenAddress := ":18334"
+	if len(args) > 0 && args[0] != "" {
+		listenAddress = args[0]
+	}
+	databasePath := chainV2File
+	if len(args) > 2 && args[2] != "" {
+		databasePath = args[2]
+	}
+
+	db, _, err := storage.LoadV2Verified(
+		databasePath,
+		storage.ConsensusDifficultyRuleV2,
+	)
+	if err != nil {
+		fmt.Println("Gagal memuat blockchain V2 terverifikasi:", err)
+		fmt.Println("Inisialisasi database terlebih dahulu dengan: docufank init-v2")
+		return
+	}
+
+	node, err := p2p_utxo.NewNode(db, databasePath, storage.ConsensusDifficultyRuleV2)
+	if err != nil {
+		fmt.Println("Gagal membuat node P2P V2:", err)
+		return
+	}
+	defer node.Close()
+
+	if err := node.Listen(listenAddress); err != nil {
+		fmt.Println("Gagal membuka listener P2P V2:", err)
+		return
+	}
+
+	if len(args) > 1 && strings.TrimSpace(args[1]) != "" {
+		for _, seed := range strings.Split(args[1], ",") {
+			seed = strings.TrimSpace(seed)
+			if seed == "" {
+				continue
+			}
+			if err := node.AddSeed(seed); err != nil {
+				fmt.Println("Seed peer ditolak:", seed, err)
+				return
+			}
+		}
+	}
+
+	fmt.Println("docufank UTXO V2 P2P node aktif.")
+	fmt.Println("Listen address :", listenAddress)
+	fmt.Println("Database       :", databasePath)
+	fmt.Println("Genesis hash   :", db.GenesisHash)
+	fmt.Println("Block height   :", node.Height())
+	fmt.Println("Known peers    :", node.Peers())
+	fmt.Println("Tekan Ctrl+C untuk menghentikan node.")
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	<-ctx.Done()
+	fmt.Println("Menghentikan node P2P V2...")
 }

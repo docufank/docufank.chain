@@ -1,0 +1,70 @@
+# docufank UTXO V2 P2P
+
+This package runs a separate Genesis-bound TCP P2P network for the UTXO V2 ledger. It does not replace or modify the legacy account-chain P2P package.
+
+## Network identity
+
+The version handshake binds peers to:
+- Network ID: `docufank-utxo-v2-mainnet`
+- Compatible protocol version range
+- Exact V2 Genesis hash: `55de6c23abc511ecb4f7fe2ab5a871dab9827e14ead6ce5e72be5ccc4d062e85`
+
+A fresh Genesis-only node (height 0) is a valid peer. A mismatched network or Genesis is rejected.
+
+## Implemented in this branch
+
+- Bounded TCP peer count, per-message size, full-chain block count (100,000), and cumulative sync payload size (256 MiB per peer session).
+- Handshake, verack, strict JSON decoding, and read/write deadlines.
+- Correct tip-height reporting (Genesis is height 0).
+- Full Genesis-first block download in batches; short final batches are followed by an explicit `syncdone`.
+- Full candidate-chain reconstruction and UTXO/supply replay before activation.
+- Cumulative-work calculation using the protocol's hexadecimal leading-zero difficulty.
+- Fork detection by comparing peer tip hashes, including equal-height divergent tips.
+- Reorganization only when a fully replay-validated candidate has strictly greater cumulative work. Equal-work candidates do not replace the active chain.
+- UTXO mempool admission, duplicate/double-spend rejection through the existing mempool validator, and transaction relay to ready peers.
+- Mempool revalidation after a chain update.
+- Bounded peer address exchange, configured seed peers, and exponential reconnect attempts.
+- Executable command `serve-v2`, separate from legacy `serve`.
+- Multi-node tests for a higher-work fork reorganization and transaction relay.
+
+## Start a local node
+
+Initialize a new V2 database only if one does not already exist:
+
+```bash
+go run ./cmd/docufank init-v2
+```
+
+Start the first node listening on TCP port 18334:
+
+```bash
+go run ./cmd/docufank serve-v2 :18334
+```
+
+In a second terminal, create a separate Genesis database and start the second node:
+
+```bash
+go run ./cmd/docufank init-v2 chain-v2-node2.json
+go run ./cmd/docufank serve-v2 :18335 127.0.0.1:18334 chain-v2-node2.json
+```
+
+Each process must use its own database file. Do not run two node processes against the same `chain-v2.json` file.
+
+The node refuses to start if the local V2 chain cannot pass full replay verification. Do not point it at the legacy `chain.json` database.
+
+## Remaining production blockers
+
+This is an integration/test foundation, not a public-mainnet launch:
+- The current V2 difficulty rule remains fixed at difficulty 2; no dynamic difficulty adjustment is introduced here.
+- Full-chain sync is used instead of a headers-first/locator protocol and is capped at 100,000 blocks per peer sync.
+- TCP peers are not authenticated and transport is not encrypted; do not expose this listener to untrusted public networks.
+- Enforces a maximum of 4 simultaneous connections per source IP and the configured global peer limit.
+- Applies a per-IP token bucket (120-message burst, 2 messages/second refill) to inbound protocol messages.
+- Quarantines an IP for 5 minutes after 3 malformed or protocol-invalid sessions/messages.
+- These controls are process-local and are not a substitute for firewall-level limits, authenticated transport, or distributed abuse detection.
+- Durable mempool persistence and a public transaction-submission RPC remain incomplete.
+- The UTXO mempool is in-memory; durable mempool persistence and a public transaction-submission RPC are not yet provided.
+- The CLI starts the P2P listener, but production service supervision, metrics, backups, and multi-region deployment are not configured.
+- V3 consensus activation, V3 mining rules, and V3 validation/replay are separate work and are not activated by this V2 node.
+
+Keep the listener on localhost or a trusted private test network until the remaining security work and independent review are complete. A green CI run is not proof of a live public network.

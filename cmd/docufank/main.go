@@ -73,16 +73,21 @@ func buildState(c *chain.Chain) *state.State {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Println("Usage: docufank <wallet|add|verify|list|balance|state|tx|mempool|mine|fund> [args]")
+		fmt.Println("Usage: docufank <wallet|add|verify|list|balance|state|tx|mempool|mine|fund|init-v2|balance-v2|serve-v2|mine-v2> [args]")
+		fmt.Println("V2: init-v2 [database-path] | serve-v2 [listen-address] [seed-host:port,...] [database-path] | mine-v2 <miner-address> [database-path] [listen-address] [seed-host:port,...]")
 		return
 	}
 
 	switch os.Args[1] {
 	case "init-v2":
-		runV2Init()
+		runV2Init(os.Args[2:])
 
 	case "balance-v2":
 		runV2Balance(os.Args[2:])
+	case "serve-v2":
+		runV2Node(os.Args[2:])
+	case "mine-v2":
+		runV2Mine(os.Args[2:])
 	case "wallet":
 		handleWallet(os.Args[2:])
 
