@@ -124,6 +124,10 @@ go run ./cmd/docufank verify <file>
 go run ./cmd/docufank list
 ```
 
+## Run a V2 P2P Node with Docker
+
+Docker image distribution through GitHub Container Registry (GHCR), including mutual TLS setup and persistent database instructions, is documented in [`deploy/docker/README.md`](deploy/docker/README.md). The public image is published for Linux AMD64 and ARM64 after a versioned release tag is pushed and its CI checks pass.
+
 ## Project Goals
 
 The main goals of docufank.chain are:
