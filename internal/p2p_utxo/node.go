@@ -2,6 +2,9 @@ package p2p_utxo
 
 import (
 	"bufio"
+	"crypto/tls"
+	"crypto/x509"
+	"os"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -88,6 +91,9 @@ type Node struct {
 	seedMu   sync.Mutex
 	seeds    map[string]struct{}
 	guard    *peerGuard
+	tlsCert  tls.Certificate
+	tlsRoots *x509.CertPool
+	tlsOn    bool
 }
 
 func NewNode(db *storage.DatabaseV2, databasePath string, rule storage.DifficultyRuleV2) (*Node, error) {
@@ -145,6 +151,13 @@ func (n *Node) Listen(address string) error {
 		n.peersMu.Unlock()
 		return err
 	}
+	if n.tlsOn {
+		listener = tls.NewListener(listener, n.serverTLSConfig())
+	} else if !isLoopbackListenAddress(address) {
+		_ = listener.Close()
+		n.peersMu.Unlock()
+		return errors.New("refuse plaintext P2P on non-loopback address; configure mutual TLS first")
+	}
 	n.listener = listener
 	n.peersMu.Unlock()
 
@@ -164,7 +177,7 @@ func (n *Node) Connect(address string) error {
 	if err := validatePeerAddress(address); err != nil {
 		return err
 	}
-	conn, err := net.DialTimeout("tcp", address, HandshakeTimeout)
+	conn, err := n.dialPeer(address)
 	if err != nil {
 		return err
 	}
@@ -174,6 +187,86 @@ func (n *Node) Connect(address string) error {
 
 // AddSeed registers a bootstrap peer and maintains a reconnect loop.
 // The peer list is bounded and only accepts host:port TCP endpoints.
+// EnableMutualTLS configures certificate-authenticated TLS 1.3 for inbound and
+// outbound V2 P2P connections. The certificate must be signed by caFile, and
+// every peer must present a certificate signed by the same trusted CA.
+// Configure it before Listen, Connect, or AddSeed.
+func (n *Node) EnableMutualTLS(certFile, keyFile, caFile string) error {
+	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		return fmt.Errorf("load P2P TLS key pair: %w", err)
+	}
+	pem, err := os.ReadFile(caFile)
+	if err != nil {
+		return fmt.Errorf("read P2P TLS CA: %w", err)
+	}
+	roots := x509.NewCertPool()
+	if ok := roots.AppendCertsFromPEM(pem); !ok {
+		return errors.New("P2P TLS CA file contains no valid certificates")
+	}
+	n.peersMu.Lock()
+	defer n.peersMu.Unlock()
+	if n.listener != nil || len(n.peers) != 0 {
+		return errors.New("P2P mutual TLS must be configured before networking starts")
+	}
+	n.tlsCert = cert
+	n.tlsRoots = roots
+	n.tlsOn = true
+	return nil
+}
+
+func (n *Node) serverTLSConfig() *tls.Config {
+	return &tls.Config{
+		MinVersion: tls.VersionTLS13,
+		Certificates: []tls.Certificate{n.tlsCert},
+		ClientAuth: tls.RequireAndVerifyClientCert,
+		ClientCAs: n.tlsRoots,
+	}
+}
+
+func (n *Node) dialPeer(address string) (net.Conn, error) {
+	if err := validatePeerAddress(address); err != nil {
+		return nil, err
+	}
+	host, _, _ := net.SplitHostPort(address)
+	n.peersMu.Lock()
+	enabled := n.tlsOn
+	cert := n.tlsCert
+	roots := n.tlsRoots
+	n.peersMu.Unlock()
+	if !enabled {
+		if !isLoopbackHost(host) {
+			return nil, errors.New("refuse plaintext P2P connection to non-loopback peer; configure mutual TLS first")
+		}
+		return net.DialTimeout("tcp", address, HandshakeTimeout)
+	}
+	config := &tls.Config{
+		MinVersion: tls.VersionTLS13,
+		Certificates: []tls.Certificate{cert},
+		RootCAs: roots,
+		ServerName: host,
+	}
+	dialer := &net.Dialer{Timeout: HandshakeTimeout}
+	conn, err := tls.DialWithDialer(dialer, "tcp", address, config)
+	if err != nil {
+		return nil, fmt.Errorf("P2P mutual TLS handshake: %w", err)
+	}
+	return conn, nil
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func isLoopbackListenAddress(address string) bool {
+	host, _, err := net.SplitHostPort(address)
+	return err == nil && (host == "" || host == "0.0.0.0" && false || isLoopbackHost(host))
+}
+
 func (n *Node) AddSeed(address string) error {
 	if err := validatePeerAddress(address); err != nil {
 		return err
@@ -215,7 +308,7 @@ func (n *Node) reconnectSeed(address string) {
 			return
 		default:
 		}
-		conn, err := net.DialTimeout("tcp", address, HandshakeTimeout)
+		conn, err := n.dialPeer(address)
 		if err == nil {
 			backoff = time.Second
 			n.serveConn(conn)
