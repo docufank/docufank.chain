@@ -74,3 +74,12 @@ func TestReadV2FingerprintFileRejectsMissingFile(t *testing.T) {
 	_, err := readV2FingerprintFile(filepath.Join(t.TempDir(), "missing.txt"))
 	if err == nil { t.Fatal("missing fingerprint file must return an error") }
 }
+
+
+func TestParseV2TransportOptionsRejectsDuplicateFlags(t *testing.T) {
+	_, _, err := parseV2TransportOptions([]string{
+		"--tls-cert", "first.crt", "--tls-cert", "second.crt",
+		"--tls-key", "node.key", "--tls-ca", "ca.crt",
+	})
+	if err == nil { t.Fatal("duplicate TLS options must be rejected") }
+}
