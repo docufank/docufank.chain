@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -17,6 +18,55 @@ import (
 const chainV2File = "chain-v2.json"
 
 const founderV2Address = "df19ae828a3ae5cfa28ec9db63d9048fadd9fd1916f"
+
+
+type v2TransportOptions struct {
+	certFile string
+	keyFile  string
+	caFile   string
+}
+
+// parseV2TransportOptions removes optional TLS flags while preserving the
+// established positional command syntax.
+func parseV2TransportOptions(args []string) ([]string, v2TransportOptions, error) {
+	var positional []string
+	var options v2TransportOptions
+	for i := 0; i < len(args); i++ {
+		option := args[i]
+		if option != "--tls-cert" && option != "--tls-key" && option != "--tls-ca" {
+			if strings.HasPrefix(option, "--tls-") {
+				return nil, options, fmt.Errorf("unknown TLS option: %s", option)
+			}
+			positional = append(positional, option)
+			continue
+		}
+		if i+1 >= len(args) || strings.TrimSpace(args[i+1]) == "" {
+			return nil, options, fmt.Errorf("%s requires a file path", option)
+		}
+		i++
+		switch option {
+		case "--tls-cert":
+			options.certFile = args[i]
+		case "--tls-key":
+			options.keyFile = args[i]
+		case "--tls-ca":
+			options.caFile = args[i]
+		}
+	}
+	count := 0
+	for _, value := range []string{options.certFile, options.keyFile, options.caFile} {
+		if value != "" { count++ }
+	}
+	if count != 0 && count != 3 {
+		return nil, options, errors.New("TLS requires --tls-cert, --tls-key, and --tls-ca together")
+	}
+	return positional, options, nil
+}
+
+func configureV2Transport(node *p2p_utxo.Node, options v2TransportOptions) error {
+	if options.certFile == "" { return nil }
+	return node.EnableMutualTLS(options.certFile, options.keyFile, options.caFile)
+}
 
 // runV2Init membuat database V2 baru dari Genesis.
 // Database yang sudah ada tidak akan ditimpa.
@@ -103,13 +153,15 @@ func runV2Balance(args []string) {
 // runV2Mine starts a short-lived P2P node, mines one V2 block to the
 // explicitly supplied payout address, and broadcasts it to ready peers.
 func runV2Mine(args []string) {
+	args, transport, parseErr := parseV2TransportOptions(args)
+	if parseErr != nil { fmt.Println("Opsi transport tidak valid:", parseErr); return }
 	if len(args) < 1 || strings.TrimSpace(args[0]) == "" {
-		fmt.Println("Usage: docufank mine-v2 <miner-address> [database-path] [listen-address] [seed-host:port,...]")
+		fmt.Println("Usage: docufank mine-v2 <miner-address> [database-path] [listen-address] [seed-host:port,...] [--tls-cert FILE --tls-key FILE --tls-ca FILE]")
 		return
 	}
 	minerAddress := strings.TrimSpace(args[0])
 	databasePath := chainV2File
-	listenAddress := ":18334"
+	listenAddress := "127.0.0.1:18334"
 	if len(args) > 1 && args[1] != "" {
 		databasePath = args[1]
 	}
@@ -128,6 +180,7 @@ func runV2Mine(args []string) {
 		return
 	}
 	defer node.Close()
+	if err := configureV2Transport(node, transport); err != nil { fmt.Println("Konfigurasi mutual TLS gagal:", err); return }
 	if err := node.Listen(listenAddress); err != nil {
 		fmt.Println("Gagal membuka listener P2P V2:", err)
 		return
@@ -174,7 +227,9 @@ func v2CommandExists() bool {
 // runV2Node starts the Genesis-bound UTXO V2 P2P node. It refuses to start
 // unless the complete local chain has passed consensus replay verification.
 func runV2Node(args []string) {
-	listenAddress := ":18334"
+	args, transport, parseErr := parseV2TransportOptions(args)
+	if parseErr != nil { fmt.Println("Opsi transport tidak valid:", parseErr); return }
+	listenAddress := "127.0.0.1:18334"
 	if len(args) > 0 && args[0] != "" {
 		listenAddress = args[0]
 	}
@@ -200,6 +255,7 @@ func runV2Node(args []string) {
 	}
 	defer node.Close()
 
+	if err := configureV2Transport(node, transport); err != nil { fmt.Println("Konfigurasi mutual TLS gagal:", err); return }
 	if err := node.Listen(listenAddress); err != nil {
 		fmt.Println("Gagal membuka listener P2P V2:", err)
 		return
