@@ -3,7 +3,7 @@ package p2p_utxo
 import (
 	"crypto/sha256"
 	"crypto/tls"
-		"encoding/hex"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
