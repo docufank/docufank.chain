@@ -8,42 +8,40 @@ import (
 
 const (
 	maxConnectionsPerIP = 4
-	messageBurst        = 120
+	messageBurst = 120
 	messageRefillPerSec = 2.0
 	failureBanThreshold = 3
-	peerBanDuration     = 5 * time.Minute
+	peerBanDuration = 5 * time.Minute
+	maxTrackedIPs = 4096
 )
 
 type guardedIP struct {
-	active       int
-	failures     int
-	bannedUntil  time.Time
-	tokens       float64
-	lastRefill   time.Time
+	active int
+	failures int
+	bannedUntil time.Time
+	tokens float64
+	lastRefill time.Time
+	lastSeen time.Time
 }
 
 type peerGuard struct {
-	mu       sync.Mutex
-	ips      map[string]*guardedIP
-	active   int
+	mu sync.Mutex
+	ips map[string]*guardedIP
+	active int
 	maxPeers int
-	now      func() time.Time
+	now func() time.Time
 }
 
 func newPeerGuard(maxPeers int) *peerGuard {
-	return &peerGuard{
-		ips: make(map[string]*guardedIP),
-		maxPeers: maxPeers,
-		now: time.Now,
-	}
+	return &peerGuard{ips: make(map[string]*guardedIP), maxPeers: maxPeers, now: time.Now}
 }
 
 func (g *peerGuard) entry(ip string) *guardedIP {
 	now := g.now()
 	state := g.ips[ip]
 	if state == nil {
-		// Bound memory use from unique source IPs. Only idle entries are
-		// eligible for eviction; active peers are never evicted here.
+		// Bound memory use from unique source IPs. Only idle, expired entries
+		// are eligible for eviction; active peers are never evicted.
 		if len(g.ips) >= maxTrackedIPs {
 			for candidateIP, candidate := range g.ips {
 				if candidate.active == 0 && !now.Before(candidate.bannedUntil) &&
@@ -101,17 +99,14 @@ func (g *peerGuard) release(ip string) {
 	}
 }
 
-// allowMessage applies a per-IP token bucket. It is deliberately a transport
-// abuse control, not a consensus or transaction-validity rule.
+// allowMessage applies a per-IP token bucket. It is a transport abuse control,
+// not a consensus or transaction-validity rule.
 func (g *peerGuard) allowMessage(ip string) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := g.now()
 	state := g.entry(ip)
-	if state == nil {
-		return false
-	}
-	if now.Before(state.bannedUntil) {
+	if state == nil || now.Before(state.bannedUntil) {
 		return false
 	}
 	elapsed := now.Sub(state.lastRefill).Seconds()
