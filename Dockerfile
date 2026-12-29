@@ -35,4 +35,4 @@ EXPOSE 18334/tcp
 VOLUME ["/data"]
 
 ENTRYPOINT ["/usr/local/bin/docufank"]
-CMD ["serve-v2", "0.0.0.0:18334", "", "/data/chain-v2.json"]
+CMD ["serve-v2", "127.0.0.1:18334", "", "/data/chain-v2.json"]
