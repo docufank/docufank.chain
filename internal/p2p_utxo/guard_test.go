@@ -1,7 +1,8 @@
 package p2p_utxo
 
 import (
-	"testing"\n\t"fmt"
+	"fmt"
+	"testing"
 	"time"
 )
 
@@ -67,9 +68,10 @@ func TestPeerGuardBoundsTrackedIPState(t *testing.T) {
 	guard.now = func() time.Time { return now }
 	for i := 0; i < maxTrackedIPs; i++ {
 		ip := fmt.Sprintf("192.0.2.%d", i)
-		if guard.acquire(ip) != nil {
-			t.Fatalf("unexpected rejection at entry %d", i)
+		if err := guard.acquire(ip); err != nil {
+			t.Fatalf("unexpected rejection at entry %d: %v", i, err)
 		}
+		guard.recordFailure(ip)
 		guard.release(ip)
 	}
 	if err := guard.acquire("198.51.100.1"); err == nil {
