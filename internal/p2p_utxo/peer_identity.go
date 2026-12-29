@@ -2,8 +2,8 @@ package p2p_utxo
 
 import (
 	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/hex"
+	"crypto/tls"
+		"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -66,9 +66,6 @@ func (n *Node) verifyPeerCertificate(state tls.ConnectionState) error {
 	}
 	if len(n.allowedPeerCerts) > 0 {
 		if _, allowed := n.allowedPeerCerts[fingerprint]; !allowed {
-			// Constant-time comparison is not required for map lookup, but
-			// avoid exposing certificate material in error messages.
-			_ = subtle.ConstantTimeCompare([]byte(fingerprint), []byte(fingerprint))
 			return errors.New("TLS peer certificate is not on the allowlist")
 		}
 	}
