@@ -70,7 +70,7 @@ The node refuses to start if the local V2 chain cannot pass full replay verifica
 This is an integration/test foundation, not a public-mainnet launch:
 - The current V2 difficulty rule remains fixed at difficulty 2; no dynamic difficulty adjustment is introduced here.
 - Full-chain sync is used instead of a headers-first/locator protocol and is capped at 100,000 blocks per peer sync.
-- Mutual TLS 1.3 with CA-verified client and server certificates is available through `Node.EnableMutualTLS`; the current `serve-v2` CLI does not yet expose certificate/CA flags. Non-loopback plaintext is rejected.
+- Mutual TLS 1.3 with CA-verified client and server certificates is available through `Node.EnableMutualTLS` and the `serve-v2` / `mine-v2` flags `--tls-cert`, `--tls-key`, and `--tls-ca`. Non-loopback plaintext is rejected.
 - Enforces a maximum of 4 simultaneous connections per source IP and the configured global peer limit.
 - Applies a per-IP token bucket (120-message burst, 2 messages/second refill) to inbound protocol messages.
 - Quarantines an IP for 5 minutes after 3 malformed or protocol-invalid sessions/messages.
