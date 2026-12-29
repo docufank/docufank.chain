@@ -26,7 +26,7 @@ type v2TransportOptions struct {
 	keyFile  string
 	caFile   string
 	allowlistFile string
-	revokedFile string
+	revokedFile   string
 }
 
 // parseV2TransportOptions removes optional TLS flags while preserving the
@@ -34,6 +34,7 @@ type v2TransportOptions struct {
 func parseV2TransportOptions(args []string) ([]string, v2TransportOptions, error) {
 	var positional []string
 	var options v2TransportOptions
+	seen := make(map[string]struct{})
 	for i := 0; i < len(args); i++ {
 		option := args[i]
 		if option != "--tls-cert" && option != "--tls-key" && option != "--tls-ca" && option != "--tls-allowlist" && option != "--tls-revoked" {
@@ -43,6 +44,10 @@ func parseV2TransportOptions(args []string) ([]string, v2TransportOptions, error
 			positional = append(positional, option)
 			continue
 		}
+		if _, exists := seen[option]; exists {
+			return nil, options, fmt.Errorf("duplicate TLS option: %s", option)
+		}
+		seen[option] = struct{}{}
 		if i+1 >= len(args) || strings.TrimSpace(args[i+1]) == "" {
 			return nil, options, fmt.Errorf("%s requires a file path", option)
 		}
