@@ -49,6 +49,19 @@ go run ./cmd/docufank serve-v2 127.0.0.1:18335 127.0.0.1:18334 chain-v2-node2.js
 ```
 
 Each process must use its own database file. Do not run two node processes against the same `chain-v2.json` file.
+### Start remote nodes with mutual TLS
+
+Create a certificate and private key for each node, signed by the same trusted CA. The certificate SAN must include the exact DNS name or IP address used in that node's seed address. Keep each private key readable only by the service account.
+
+Example commands (replace the example hostnames and file names with your actual infrastructure):
+
+    go run ./cmd/docufank serve-v2 0.0.0.0:18334 "" chain-v2.json --tls-cert node1.crt --tls-key node1.key --tls-ca network-ca.crt
+    go run ./cmd/docufank serve-v2 0.0.0.0:18335 node1.example.net:18334 chain-v2-node2.json --tls-cert node2.crt --tls-key node2.key --tls-ca network-ca.crt
+
+The positional order remains listen-address, seed list, database path; TLS flags may appear anywhere after the command. All three TLS flags are required together. The seed host must match a DNS SAN or IP SAN in the remote node certificate. The same TLS flags are supported by mine-v2.
+
+Do not use example hostnames or certificate files literally. Provision unique per-node identities, restrict P2P access with firewall rules, and never copy private keys into the repository.
+
 
 The node refuses to start if the local V2 chain cannot pass full replay verification. Do not point it at the legacy `chain.json` database.
 
@@ -67,4 +80,4 @@ This is an integration/test foundation, not a public-mainnet launch:
 - The CLI starts the P2P listener, but production service supervision, metrics, backups, and multi-region deployment are not configured.
 - V3 consensus activation, V3 mining rules, and V3 validation/replay are separate work and are not activated by this V2 node.
 
-Keep the listener on localhost until mutual TLS is configured by the running service and the remaining security work and independent review are complete. A green CI run is not proof of a live public network.
+Keep the listener on localhost unless all mutual-TLS flags are configured with valid per-node identities and the remaining security work and independent review are complete. A green CI run is not proof of a live public network.
