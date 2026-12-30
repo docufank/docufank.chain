@@ -1,0 +1,146 @@
+package utxo
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"reflect"
+	"time"
+
+	"github.com/docufank/docufank.chain/internal/wallet"
+)
+
+const (
+	OfflineSignedFormatVersion uint32 = 1
+	MaxOfflineSignedTransaction = 1 << 20
+)
+
+// OfflineSignedTransaction carries only a signed public transaction and the
+// digest of the exact unsigned request. It never contains wallet material.
+type OfflineSignedTransaction struct {
+	FormatVersion uint32      `json:"format_version"`
+	NetworkID     string      `json:"network_id"`
+	RequestDigest string      `json:"request_digest"`
+	SignedAt      time.Time   `json:"signed_at"`
+	Transaction   Transaction `json:"transaction"`
+}
+
+// SignOfflineSigningRequest signs only inputs owned by accounts in the
+// unlocked encrypted wallet. The caller must obtain explicit human approval
+// after displaying all transaction outputs and fee.
+func SignOfflineSigningRequest(
+	request OfflineSigningRequest,
+	trustedUTXOs *UTXOSet,
+	unlockedWallet *wallet.Wallet,
+	now time.Time,
+) (OfflineSignedTransaction, OfflineSigningAmounts, error) {
+	var result OfflineSignedTransaction
+	if unlockedWallet == nil {
+		return result, OfflineSigningAmounts{}, errors.New("unlocked wallet is required")
+	}
+	amounts, err := ValidateOfflineSigningRequestAgainstUTXO(request, trustedUTXOs, now)
+	if err != nil {
+		return result, OfflineSigningAmounts{}, err
+	}
+	digest, err := request.Digest()
+	if err != nil {
+		return result, OfflineSigningAmounts{}, fmt.Errorf("calculate request digest: %w", err)
+	}
+
+	transaction := request.Transaction
+	for index, input := range transaction.Inputs {
+		previous, exists := trustedUTXOs.Get(input.PreviousOutPoint)
+		if !exists {
+			return result, OfflineSigningAmounts{}, fmt.Errorf("input %d is no longer unspent", index)
+		}
+		account, ok := unlockedWallet.ByAddress(previous.Address)
+		if !ok {
+			return result, OfflineSigningAmounts{}, fmt.Errorf("input %d is not controlled by an account in the unlocked wallet", index)
+		}
+		if account.Private == "" || account.Public == "" || wallet.AddressFromPublic(account.Public) != previous.Address {
+			return result, OfflineSigningAmounts{}, fmt.Errorf("input %d wallet account integrity check failed", index)
+		}
+		if err := transaction.SignInput(index, account.Private); err != nil {
+			return result, OfflineSigningAmounts{}, fmt.Errorf("sign input %d: %w", index, err)
+		}
+		account.Private = ""
+	}
+
+	if _, err := trustedUTXOs.ValidateTransaction(transaction); err != nil {
+		return result, OfflineSigningAmounts{}, fmt.Errorf("self-verify signed transaction: %w", err)
+	}
+	return OfflineSignedTransaction{
+		FormatVersion: OfflineSignedFormatVersion,
+		NetworkID:     OfflineSigningNetworkID,
+		RequestDigest: digest,
+		SignedAt:      now.UTC(),
+		Transaction:   transaction,
+	}, amounts, nil
+}
+
+// DecodeOfflineSignedTransaction verifies the signed response against the
+// original request and the caller's current independently trusted UTXO view.
+// It does not mutate the supplied UTXO set.
+func DecodeOfflineSignedTransaction(
+	data []byte,
+	request OfflineSigningRequest,
+	trustedUTXOs *UTXOSet,
+	now time.Time,
+) (OfflineSignedTransaction, error) {
+	var signed OfflineSignedTransaction
+	if len(data) == 0 || len(data) > MaxOfflineSignedTransaction {
+		return signed, errors.New("offline signed transaction size is invalid")
+	}
+	if err := request.ValidateStructure(now); err != nil {
+		return signed, fmt.Errorf("unsigned request is not valid: %w", err)
+	}
+	if err := rejectDuplicateJSONKeys(data); err != nil {
+		return signed, fmt.Errorf("invalid signed transaction JSON: %w", err)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&signed); err != nil {
+		return signed, fmt.Errorf("decode signed transaction: %w", err)
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return signed, errors.New("multiple signed transaction JSON values are not allowed")
+		}
+		return signed, fmt.Errorf("trailing signed transaction data: %w", err)
+	}
+	if signed.FormatVersion != OfflineSignedFormatVersion {
+		return signed, errors.New("unsupported signed transaction format")
+	}
+	if signed.NetworkID != OfflineSigningNetworkID {
+		return signed, errors.New("signed transaction network mismatch")
+	}
+	if signed.SignedAt.IsZero() || signed.SignedAt.Before(request.CreatedAt) || signed.SignedAt.After(now.Add(5*time.Minute)) {
+		return signed, errors.New("signed transaction timestamp is invalid")
+	}
+	digest, err := request.Digest()
+	if err != nil {
+		return signed, fmt.Errorf("calculate original request digest: %w", err)
+	}
+	if signed.RequestDigest != digest {
+		return signed, errors.New("signed transaction does not match the original request digest")
+	}
+
+	unsignedShape := signed.Transaction
+	for i := range unsignedShape.Inputs {
+		unsignedShape.Inputs[i].PublicKey = ""
+		unsignedShape.Inputs[i].Signature = ""
+	}
+	if !reflect.DeepEqual(unsignedShape, request.Transaction) {
+		return signed, errors.New("signed transaction changed the approved inputs or outputs")
+	}
+	if trustedUTXOs == nil {
+		return signed, errors.New("current trusted UTXO view is required")
+	}
+	if _, err := trustedUTXOs.ValidateTransaction(signed.Transaction); err != nil {
+		return signed, fmt.Errorf("signed transaction validation failed: %w", err)
+	}
+	return signed, nil
+}
