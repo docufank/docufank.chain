@@ -130,9 +130,6 @@ func resolveV2DNSSeeds(domains []string) ([]string, error) {
 		for _, record := range records {
 			target := strings.TrimSuffix(record.Target, ".")
 			address := net.JoinHostPort(target, fmt.Sprint(record.Port))
-			if err := p2p_utxo.ValidatePeerAddress(address); err != nil {
-				return nil, fmt.Errorf("DNS seed %q returned invalid peer: %w", domain, err)
-			}
 			if _, ok := seen[address]; !ok {
 				seen[address] = struct{}{}
 				addresses = append(addresses, address)
