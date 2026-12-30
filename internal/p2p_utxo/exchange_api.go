@@ -25,26 +25,26 @@ type ExchangeAPI struct {
 }
 
 type exchangeChainInfo struct {
-	NetworkID    string `json:"network_id"`
-	Protocol     uint32 `json:"protocol_version"`
-	GenesisHash  string `json:"genesis_hash"`
-	Height       uint64 `json:"height"`
-	BestBlock    string `json:"best_block_hash"`
-	UTXOCount    int    `json:"utxo_count"`
-	TotalIssued  int64  `json:"total_issued_duf"`
+	NetworkID   string `json:"network_id"`
+	Protocol    uint32 `json:"protocol_version"`
+	GenesisHash string `json:"genesis_hash"`
+	Height      uint64 `json:"height"`
+	BestBlock   string `json:"best_block_hash"`
+	UTXOCount   int    `json:"utxo_count"`
+	TotalIssued int64  `json:"total_issued_duf"`
 }
 
 type exchangeBlockResponse struct {
-	Block          utxoblock.BlockV2 `json:"block"`
-	Confirmations  uint64            `json:"confirmations"`
+	Block         utxoblock.BlockV2 `json:"block"`
+	Confirmations uint64            `json:"confirmations"`
 }
 
 type exchangeTransactionResponse struct {
 	TxID          string           `json:"txid"`
 	Transaction   utxo.Transaction `json:"transaction"`
 	BlockHash     string           `json:"block_hash"`
-	BlockHeight   uint64            `json:"block_height"`
-	Confirmations uint64            `json:"confirmations"`
+	BlockHeight   uint64           `json:"block_height"`
+	Confirmations uint64           `json:"confirmations"`
 }
 
 type exchangeAddressUTXO struct {
@@ -108,12 +108,12 @@ func (a *ExchangeAPI) network(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeExchangeJSON(w, http.StatusOK, map[string]any{
-		"network_id": NetworkID,
+		"network_id":       NetworkID,
 		"protocol_version": ProtocolVersion,
-		"genesis_hash": utxoblock.GenesisHashV2,
-		"address_prefix": "df1",
-		"base_unit": "duf",
-		"units_per_docu": 100000000,
+		"genesis_hash":     utxoblock.GenesisHashV2,
+		"address_prefix":   "df1",
+		"base_unit":        "duf",
+		"units_per_docu":   100000000,
 	})
 }
 
@@ -129,12 +129,12 @@ func (a *ExchangeAPI) chain(w http.ResponseWriter, r *http.Request) {
 	}
 	tip := a.node.db.Blocks[len(a.node.db.Blocks)-1]
 	writeExchangeJSON(w, http.StatusOK, exchangeChainInfo{
-		NetworkID: NetworkID,
-		Protocol: ProtocolVersion,
+		NetworkID:   NetworkID,
+		Protocol:    ProtocolVersion,
 		GenesisHash: a.node.db.GenesisHash,
-		Height: tip.Height,
-		BestBlock: tip.Hash,
-		UTXOCount: len(a.node.db.UTXOs),
+		Height:      tip.Height,
+		BestBlock:   tip.Hash,
+		UTXOCount:   len(a.node.db.UTXOs),
 		TotalIssued: a.node.db.TotalIssued,
 	})
 }
@@ -156,7 +156,7 @@ func (a *ExchangeAPI) block(w http.ResponseWriter, r *http.Request) {
 	}
 	tip := uint64(len(a.node.db.Blocks) - 1)
 	writeExchangeJSON(w, http.StatusOK, exchangeBlockResponse{
-		Block: a.node.db.Blocks[height],
+		Block:         a.node.db.Blocks[height],
 		Confirmations: tip - height + 1,
 	})
 }
@@ -187,10 +187,10 @@ func (a *ExchangeAPI) transaction(w http.ResponseWriter, r *http.Request) {
 			}
 			if strings.EqualFold(id, txid) {
 				writeExchangeJSON(w, http.StatusOK, exchangeTransactionResponse{
-					TxID: id,
-					Transaction: transaction,
-					BlockHash: block.Hash,
-					BlockHeight: block.Height,
+					TxID:          id,
+					Transaction:   transaction,
+					BlockHash:     block.Hash,
+					BlockHeight:   block.Height,
 					Confirmations: tip - block.Height + 1,
 				})
 				return
@@ -230,10 +230,10 @@ func (a *ExchangeAPI) addressUTXOs(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeExchangeJSON(w, http.StatusOK, map[string]any{
-		"address": address,
-		"utxo_count": len(entries),
+		"address":     address,
+		"utxo_count":  len(entries),
 		"balance_duf": total,
-		"utxos": entries,
+		"utxos":       entries,
 	})
 }
 
