@@ -101,3 +101,21 @@ The next validation slice is implemented in `internal/utxo/offline_signing_valid
 
 This helper does not establish that a supplied UTXO set is trustworthy. The offline device must build it from an independently validated chain snapshot or another reviewed authenticated state-transfer mechanism. The online node's claims, request digest, chain-tip hint, and an unverified database file are not trust anchors. The helper does not sign, unlock a wallet, import a transaction, or authorize broadcasting.
 
+## Implementation status: offline V2 chain snapshot verification
+
+Implemented in `internal/storage/offline_snapshot_v2.go` with CLI support:
+
+- `docufank export-snapshot-v2 <output-file> [database-path]` first loads and fully replays the local V2 database, then writes a bounded portable snapshot using a temporary file and restrictive permissions. It refuses an existing destination.
+- `docufank verify-snapshot-v2 <snapshot-file> <trusted-height> <trusted-block-hash>` works locally without network access. The expected height and hash are supplied separately from the snapshot.
+- The verifier rejects oversized input, symlinks/non-regular files, unknown JSON fields, duplicate JSON members, trailing JSON, wrong network/format, inconsistent tip metadata, and a snapshot that does not match the independently supplied anchor.
+- It rebuilds the complete UTXO and issuance state from the hard-coded V2 Genesis by replaying every block under the supplied V2 difficulty rule. Cached UTXOs and issuance values in the snapshot are never trusted; they must exactly match replay output.
+- The resulting verified database is reconstructed from block history, not restored from attacker-controlled cached UTXOs.
+
+### Trust limitations that must remain explicit
+
+The anchor is a separate trust input. Obtain its network, exact height, and block hash through a separately authenticated channel or provision it before taking the signing device offline. Never accept an anchor copied from the same untrusted USB/file as the snapshot. A matching anchor proves the snapshot reaches that checkpoint; it does not prove the checkpoint is the latest chain tip.
+
+V2 currently requires fixed difficulty 2 for non-genesis blocks. This is deliberately weak prototype proof-of-work. Full replay plus the independent checkpoint anchor is safer than trusting a database dump, but it is not a substitute for strong cumulative-work/finality security. Do not claim that Genesis-only validation authenticates the canonical chain, and do not treat this prototype as production-secure mainnet.
+
+The snapshot contains public chain history and UTXO state only. It must never contain the founder wallet, encrypted wallet file, private keys, seed, password, or recovery material. This feature does not require internet access during verification; the device still needs a charged battery or another power source.
+
