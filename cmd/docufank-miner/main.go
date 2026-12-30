@@ -298,6 +298,11 @@ func searchNonce(ctx context.Context, template utxoblock.BlockV2, workers int, h
 		<-done
 		return result, nil
 	case <-done:
+		select {
+		case <-found:
+			return result, nil
+		default:
+		}
 		if ctx.Err() != nil {
 			return utxoblock.BlockV2{}, ctx.Err()
 		}
