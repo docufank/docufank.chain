@@ -66,6 +66,9 @@ jobs:
   secret-scan:
     name: Detect accidentally committed secrets
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - name: Checkout full history
         uses: actions/checkout@v4
