@@ -53,6 +53,13 @@ func saveMempool(m *mempool.Mempool) error {
 }
 
 func loadWallet() (*wallet.Wallet, []byte, error) {
+	info, err := os.Lstat(encryptedWalletFile)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, nil, fmt.Errorf("encrypted wallet is not a regular file")
+	}
 	password, err := readPassword("Password wallet: ")
 	if err != nil {
 		return nil, nil, err
@@ -297,6 +304,10 @@ func main() {
 				}
 				defer clearPassword(password)
 				// pakai akun pertama
+				if len(w.Accounts) == 0 {
+					fmt.Println("Error: wallet tidak memiliki akun.")
+					return
+				}
 				acc := w.Accounts[0]
 				b, err := c.AddSigned(h, acc.Private, difficulty)
 				if err != nil {
