@@ -22,6 +22,7 @@ type guardedIP struct {
 	tokens      float64
 	lastRefill  time.Time
 	lastSeen    time.Time
+	anomaly     trafficAnomaly
 }
 
 type peerGuard struct {
