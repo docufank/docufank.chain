@@ -76,3 +76,15 @@ Therefore:
 ## Current status
 
 The repository currently supports encrypted wallet storage and ordinary transaction signing through the existing CLI. The V2 UTXO transaction model supports per-input Ed25519 signatures, but there is not yet a complete offline request/import workflow, authenticated previous-output proof format, or hardware-wallet adapter.
+
+## Implementation status: request envelope
+
+The first transport-schema slice is now implemented in `internal/utxo/offline_signing_request.go`:
+
+- Versioned envelope with an explicit V2 network ID, creation/expiry timestamps, chain height/tip hints, unsigned transaction, and previous-output claims.
+- A 1 MiB payload limit and limits of 100 inputs and 100 outputs.
+- Strict unknown-field and trailing-JSON rejection.
+- Structural checks for network mismatch, expiry/future timestamps, malformed chain-tip hashes, coinbase/extra-nonce fields, duplicate inputs/claims, missing claims, invalid outputs, and pre-populated signatures.
+- A SHA-256 digest of the decoded request's deterministic Go JSON representation.
+
+This is deliberately only a transport and structural-validation layer. The previous-output claims remain untrusted. The digest is not a signature, does not prove authenticity, and does not prevent an attacker from constructing a different request. No signer command, trusted UTXO proof verification, wallet unlock flow, or online import command is implemented yet. Do not use this envelope to authorize a real transfer until those missing controls are implemented and independently reviewed.
