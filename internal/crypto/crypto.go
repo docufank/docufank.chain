@@ -57,6 +57,7 @@ func Sign(privateHex, message string) (string, error) {
 	}
 
 	if len(priv) != ed25519.PrivateKeySize {
+		clear(priv)
 		return "", fmt.Errorf("invalid private key length")
 	}
 
