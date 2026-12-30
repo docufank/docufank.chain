@@ -1,12 +1,12 @@
 # DOCUFANK V2 Offline Transaction Signing Design
 
-Status: design only. This document does not claim that offline signing or hardware-wallet support is implemented.
+Status: initial offline-signing and signed-transaction relay commands are implemented on a development branch. This remains an unaudited prototype; hardware-wallet support is not implemented.
 
 ## Scope and invariants
 
 This design targets the V2 UTXO transaction model in `internal/utxo`. It does not change transaction serialization, signature hashing, block validation, network identifiers, genesis data, supply, subsidy, halving, or any other consensus rule.
 
-The existing encrypted-wallet CLI is not yet an offline V2 signer. Existing `wallet.encrypted.json` files must remain outside GitHub and must never be copied into the online node/miner repository or its CI environment.
+The existing encrypted-wallet CLI is now used by the offline signer command, but the encrypted wallet itself remains on the offline device. Existing `wallet.encrypted.json` files must remain outside GitHub and must never be copied into the online node/miner repository or its CI environment.
 
 ## Intended operating model
 
@@ -57,11 +57,11 @@ Therefore:
 
 ## Implementation phases
 
-1. Define and test a strict versioned request/response schema with canonical encoding and size limits.
-2. Add offline validation helpers that authenticate previous-output data and calculate amounts/fees without mutating a wallet or chain.
-3. Add a signer command that accepts only a request file, unlocks the encrypted wallet locally, displays every output, signs only matching owned inputs, and writes a signed response atomically with restrictive permissions.
-4. Add an online import command that checks the request digest and fully validates the transaction against the current UTXO set before mempool admission.
-5. Add negative tests for tampering, wrong network, stale/missing UTXOs, duplicate inputs, altered outputs, wrong keys, overflow, path traversal/symlinks, and interrupted writes.
+1. Define and test a strict versioned request/response schema with canonical encoding and size limits. (Implemented.)
+2. Add offline validation helpers that authenticate previous-output data and calculate amounts/fees without mutating a wallet or chain. (Implemented.)
+3. Add a signer command that accepts only a request file, verifies a checkpointed snapshot, unlocks the encrypted wallet locally after typed approval, displays all outputs, signs only matching owned inputs, and writes a signed response without overwriting an existing file. (Initial implementation added.)
+4. Add an online import command that checks the request digest and fully validates the transaction against the current UTXO set before relay to ready peers. (Initial implementation added; remote mempool acceptance is not acknowledged.)
+5. Add negative tests for tampering, wrong network, stale/missing UTXOs, duplicate inputs, altered outputs, wrong keys, overflow, path traversal/symlinks, and interrupted writes. (Partial test coverage added; filesystem fault-injection and end-to-end relay tests remain.)
 6. Review the design and implementation independently before describing it as production-ready.
 7. Explore hardware-wallet integration only after the request format and signing boundary are stable.
 
@@ -119,3 +119,21 @@ V2 currently requires fixed difficulty 2 for non-genesis blocks. This is deliber
 
 The snapshot contains public chain history and UTXO state only. It must never contain the founder wallet, encrypted wallet file, private keys, seed, password, or recovery material. This feature does not require internet access during verification; the device still needs a charged battery or another power source.
 
+
+
+## Implementation status: offline signer and signed response verification
+
+Implemented in `internal/utxo/offline_signer.go` and `cmd/docufank/offline_v2_commands.go`:
+
+- `docufank offline-sign-v2 <request-file> <snapshot-file> <trusted-height> <trusted-block-hash> <signed-output-file>` verifies the full snapshot against the independently supplied anchor and requires the request height/tip to match that exact checkpoint.
+- Before wallet unlock, the command prints each previous output, every destination output, possible change labels, input/output totals, fee, network, checkpoint, and request digest. It requires an interactive terminal and the exact word `SIGN`.
+- The encrypted wallet is unlocked only on the signer. Each input must belong to an account in that wallet. The generated transaction is self-verified against the same trusted UTXO view.
+- The output envelope contains only the signed V2 transaction, network ID, timestamp, and original request digest. It is created as a new restrictive-permission file and never overwrites an existing file.
+- `DecodeOfflineSignedTransaction` rejects oversized data, duplicate/unknown/trailing JSON, wrong network/version, timestamp errors, mismatched request digest, modified inputs/outputs, missing trusted UTXO view, invalid signatures, and spent/missing inputs.
+- `docufank import-signed-v2 <request-file> <signed-file> <peer-host:port[,peer...]> [database-path] [TLS flags]` checks that the request checkpoint belongs to the active local chain, validates the signed transaction against the current replay-derived UTXO view, then relays it through the existing V2 P2P mempool path to ready peers. It does not unlock or read the wallet.
+
+Important operational limitations:
+- The importer currently requires at least one ready peer and relays through the existing P2P protocol. That protocol does not return a remote mempool-acceptance acknowledgement; a successful relay is not proof of confirmation or inclusion in a block.
+- The signer uses the existing V2 Ed25519 signature format. It does not add network ID, previous-output amount, or previous-output owner to the V2 signature preimage. The independently verified UTXO view is therefore mandatory; no consensus change was made.
+- This implementation is not hardware-wallet support, not a threshold/multisig implementation, and not an external security audit.
+- The online importer must run on a machine that has only public chain/request/signed-transaction data. Never copy `wallet.encrypted.json` to that machine.
