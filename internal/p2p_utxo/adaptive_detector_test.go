@@ -1,6 +1,7 @@
 package p2p_utxo
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -49,11 +50,22 @@ func TestAdaptiveDetectorRejectsInvalidTelemetry(t *testing.T) {
 
 func TestAdaptiveDetectorStateIsBoundedByPeerGuardCapacity(t *testing.T) {
 	guard := newPeerGuard(1)
-	guard.observeTraffic("192.0.2.90", 100)
-	if got := guard.observeTraffic("198.51.100.90", 100); got.Reason != "telemetry_capacity" {
+	now := time.Unix(20_000, 0)
+	guard.now = func() time.Time { return now }
+
+	for i := 0; i < maxTrackedIPs; i++ {
+		ip := fmt.Sprintf("192.0.2.%d", i)
+		if i >= 256 {
+			ip = fmt.Sprintf("198.51.%d.%d", (i-256)/256, (i-256)%256)
+		}
+		if got := guard.observeTraffic(ip, 100); got.Reason == "telemetry_capacity" {
+			t.Fatalf("capacity reached early at entry %d", i)
+		}
+	}
+	if got := guard.observeTraffic("203.0.113.250", 100); got.Reason != "telemetry_capacity" {
 		t.Fatalf("expected capacity result for an untracked IP, got %+v", got)
 	}
-	if len(guard.ips) != 1 {
-		t.Fatalf("expected bounded telemetry state, got %d entries", len(guard.ips))
+	if len(guard.ips) != maxTrackedIPs {
+		t.Fatalf("expected %d bounded entries, got %d", maxTrackedIPs, len(guard.ips))
 	}
 }
