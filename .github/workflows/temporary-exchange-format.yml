@@ -1,0 +1,32 @@
+name: Temporary Go Format Repair
+
+on:
+  push:
+    branches:
+      - feat/utxo-v2-exchange-rpc
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    if: github.actor == 'docufank' || github.actor == 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/utxo-v2-exchange-rpc
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Format Go files
+        run: |
+          gofmt -w internal/p2p_utxo/exchange_api.go internal/p2p_utxo/exchange_indexer.go internal/p2p_utxo/exchange_indexer_test.go
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add internal/p2p_utxo/exchange_api.go internal/p2p_utxo/exchange_indexer.go internal/p2p_utxo/exchange_indexer_test.go
+            git commit -m "style(exchange): format indexer implementation"
+            git push origin HEAD:feat/utxo-v2-exchange-rpc
+          fi
