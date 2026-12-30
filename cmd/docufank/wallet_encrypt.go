@@ -226,7 +226,7 @@ func handleWalletCreateOrImport(args []string) {
 		return
 	}
 
-	fmt.Printf("Address: %s\\n", account.Address)
-	fmt.Printf("Public:  %s\\n", account.Public)
+	fmt.Printf("Address: %s\n", account.Address)
+	fmt.Printf("Public:  %s\n", account.Public)
 	fmt.Println("Wallet tersimpan dalam format terenkripsi.")
 }
