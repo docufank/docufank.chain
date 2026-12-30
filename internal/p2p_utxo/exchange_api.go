@@ -1,8 +1,8 @@
 package p2p_utxo
 
 import (
-	"encoding/hex"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
