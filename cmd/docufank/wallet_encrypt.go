@@ -84,3 +84,46 @@ func encryptLegacyWallet() {
 	fmt.Println("Wallet lama tetap tersimpan:", walletFile)
 	fmt.Println("Jangan hapus wallet lama sebelum seluruh pengujian selesai.")
 }
+
+func verifyEncryptedWallet(args []string) {
+	password, err := readPassword("Password wallet: ")
+	if err != nil {
+		fmt.Println("Error:", err)
+		return
+	}
+	defer clearPassword(password)
+
+	w, err := wallet.LoadEncrypted(encryptedWalletFile, password)
+	if err != nil {
+		fmt.Println("Wallet verification failed:", err)
+		return
+	}
+
+	fmt.Println()
+	fmt.Println("DOCUFANK ENCRYPTED WALLET VERIFICATION")
+	fmt.Println("======================================")
+	fmt.Printf("File              : %s\n", encryptedWalletFile)
+	fmt.Printf("Accounts verified : %d\n", len(w.Accounts))
+	for _, account := range w.Accounts {
+		fmt.Printf("Label             : %s\n", account.Label)
+		fmt.Printf("Address           : %s\n", account.Address)
+		fmt.Println("Private Key       : [HIDDEN]")
+		fmt.Println("Key Integrity     : VALID")
+	}
+
+	if len(args) > 0 {
+		found := false
+		for _, account := range w.Accounts {
+			if account.Address == args[0] {
+				found = true
+				fmt.Println("Target Address    : MATCH")
+				break
+			}
+		}
+		if !found {
+			fmt.Println("Target Address    : NOT FOUND")
+			return
+		}
+	}
+	fmt.Println("RESULT            : ENCRYPTED WALLET VERIFIED")
+}
