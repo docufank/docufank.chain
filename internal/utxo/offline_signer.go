@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	OfflineSignedFormatVersion uint32 = 1
-	MaxOfflineSignedTransaction = 1 << 20
+	OfflineSignedFormatVersion  uint32 = 1
+	MaxOfflineSignedTransaction        = 1 << 20
 )
 
 // OfflineSignedTransaction carries only a signed public transaction and the
