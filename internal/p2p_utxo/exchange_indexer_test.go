@@ -33,6 +33,13 @@ func TestExchangeIndexerPersistsAndReloadsGenesisIndex(t *testing.T) {
 	if len(reloaded.snapshot.BlockHashes) != len(db.Blocks) {
 		t.Fatalf("indexed block count = %d, want %d", len(reloaded.snapshot.BlockHashes), len(db.Blocks))
 	}
+	if len(db.UTXOs) == 0 {
+		t.Fatal("genesis database has no UTXOs to verify")
+	}
+	address := db.UTXOs[0].Output.Address
+	if got := len(reloaded.AddressUTXOs(address)); got == 0 {
+		t.Fatalf("expected indexed genesis UTXOs for %s", address)
+	}
 }
 
 func TestExchangeIndexerRejectsWrongGenesisAndBrokenLinks(t *testing.T) {
