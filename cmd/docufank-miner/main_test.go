@@ -13,8 +13,8 @@ func TestSearchNonceUsesDOCUV2ConsensusHash(t *testing.T) {
 	template := utxoblock.BlockV2{
 		Version: 2, Height: 1, Timestamp: 1,
 		PreviousHash: strings.Repeat("0", 64),
-		MerkleRoot: strings.Repeat("0", 64),
-		Difficulty: 0,
+		MerkleRoot:   strings.Repeat("0", 64),
+		Difficulty:   0,
 	}
 	var hashes atomic.Uint64
 	got, err := searchNonce(context.Background(), template, 4, &hashes)
