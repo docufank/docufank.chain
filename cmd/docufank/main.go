@@ -52,12 +52,17 @@ func saveMempool(m *mempool.Mempool) error {
 	return os.WriteFile(mempoolFile, data, 0644)
 }
 
-func loadWallet() (*wallet.Wallet, error) {
-	w, err := wallet.Load(walletFile)
+func loadWallet() (*wallet.Wallet, []byte, error) {
+	password, err := readPassword("Password wallet: ")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return w, nil
+	w, err := wallet.LoadEncrypted(encryptedWalletFile, password)
+	if err != nil {
+		clearPassword(password)
+		return nil, nil, err
+	}
+	return w, password, nil
 }
 
 func buildState(c *chain.Chain) *state.State {
@@ -142,11 +147,13 @@ func main() {
 			fmt.Println("Error: invalid amount")
 			return
 		}
-		w, err := loadWallet()
+		w, password, err := loadWallet()
 		if err != nil {
-			fmt.Println("Error: wallet not found. Run 'docufank wallet new' first.")
+			fmt.Println("Error membuka wallet terenkripsi:", err)
+			fmt.Println("Wallet plaintext tidak digunakan otomatis. Jalankan 'docufank wallet migrate-legacy' jika perlu migrasi.")
 			return
 		}
+		defer clearPassword(password)
 		acc, ok := w.ByAddress(fromAddr)
 		if !ok {
 			fmt.Println("Error: from address not in wallet")
@@ -282,11 +289,13 @@ func main() {
 				}
 			}
 			if sign {
-				w, err := loadWallet()
+				w, password, err := loadWallet()
 				if err != nil {
-					fmt.Println("Error: wallet not found. Run 'docufank wallet new' first.")
+					fmt.Println("Error membuka wallet terenkripsi:", err)
+					fmt.Println("Wallet plaintext tidak digunakan otomatis. Jalankan 'docufank wallet migrate-legacy' jika perlu migrasi.")
 					return
 				}
+				defer clearPassword(password)
 				// pakai akun pertama
 				acc := w.Accounts[0]
 				b, err := c.AddSigned(h, acc.Private, difficulty)
@@ -350,108 +359,55 @@ func main() {
 }
 
 func handleWallet(args []string) {
-	if len(args) > 0 && args[0] == "verify-encrypted" {
-		verifyEncryptedWallet(args[1:])
+	if len(args) == 0 {
+		fmt.Println("Usage: docufank wallet <new|list|import|show|scan|migrate-legacy|verify-encrypted>")
 		return
-	}
-
-	if len(args) < 1 {
-		fmt.Println("Usage: docufank wallet <new|list|import|export|show|scan|encrypt|verify-encrypted> [args]")
-		return
-	}
-
-	w, err := wallet.Load(walletFile)
-	if err != nil {
-		if os.IsNotExist(err) && args[0] == "new" {
-			w = wallet.New()
-		} else {
-			fmt.Println("Error loading wallet:", err)
-			fmt.Println("Wallet data was not changed.")
-			return
-		}
 	}
 
 	switch args[0] {
-	case "new":
-		label := ""
-		if len(args) > 1 {
-			label = args[1]
-		}
+	case "verify-encrypted":
+		verifyEncryptedWallet(args[1:])
+		return
+	case "migrate-legacy", "encrypt":
+		encryptLegacyWallet()
+		return
+	case "export":
+		fmt.Println("Error: wallet export ke terminal dinonaktifkan untuk mencegah kebocoran private key.")
+		fmt.Println("Simpan backup terenkripsi melalui mekanisme backup offline.")
+		return
+	case "new", "import":
+		handleWalletCreateOrImport(args)
+		return
+	}
 
-		acc, err := w.NewAccount(label)
-		if err != nil {
-			fmt.Println("Error:", err)
-			return
-		}
+	w, password, err := loadWallet()
+	if err != nil {
+		fmt.Println("Error membuka wallet terenkripsi:", err)
+		fmt.Println("Wallet plaintext tidak digunakan otomatis. Jalankan 'docufank wallet migrate-legacy' jika perlu migrasi.")
+		return
+	}
+	defer clearPassword(password)
 
-		if err := wallet.Save(walletFile, w); err != nil {
-			fmt.Println("Error:", err)
-			return
-		}
-
-		fmt.Printf("Address: %s\n", acc.Address)
-		fmt.Printf("Public:  %s\n", acc.Public)
-
+	switch args[0] {
 	case "list":
 		if len(w.Accounts) == 0 {
 			fmt.Println("Wallet has no accounts")
 			return
 		}
-
 		for _, a := range w.Accounts {
-			fmt.Printf("%s label=%q public=%s\n", a.Address, a.Label, a.Public)
+			fmt.Printf("%s label=%q public=%s\\n", a.Address, a.Label, a.Public)
 		}
-
-	case "encrypt":
-		encryptLegacyWallet()
-		return
-
 	case "show":
 		if len(args) < 2 {
 			fmt.Println("Usage: docufank wallet show <address>")
 			return
 		}
-
 		acc, ok := w.ByAddress(args[1])
 		if !ok {
 			fmt.Println("Address not found")
 			return
 		}
-
-		fmt.Printf("Address: %s\nLabel: %s\nPublic: %s\n",
-			acc.Address, acc.Label, acc.Public)
-
-	case "import":
-		if len(args) < 3 {
-			fmt.Println("Usage: docufank wallet import <label> <private-hex>")
-			return
-		}
-
-		acc, err := w.Import(args[1], args[2])
-		if err != nil {
-			fmt.Println("Error:", err)
-			return
-		}
-
-		if err := wallet.Save(walletFile, w); err != nil {
-			fmt.Println("Error:", err)
-			return
-		}
-
-		fmt.Printf("Imported: %s\n", acc.Address)
-
-	case "export":
-		fmt.Println("WARNING: This export contains private keys.")
-		fmt.Println("Never share this output.")
-
-		data, err := json.MarshalIndent(w, "", "  ")
-		if err != nil {
-			fmt.Println("Error:", err)
-			return
-		}
-
-		fmt.Println(string(data))
-
+		fmt.Printf("Address: %s\\nLabel: %s\\nPublic: %s\\n", acc.Address, acc.Label, acc.Public)
 	case "scan":
 		c, err := storage.Load(chainFile)
 		if err != nil {
@@ -459,43 +415,32 @@ func handleWallet(args []string) {
 			fmt.Println("Blockchain data was not changed.")
 			return
 		}
-
 		result, err := w.Scan(c)
 		if err != nil {
 			fmt.Println("Wallet scan failed:", err)
 			return
 		}
-
 		fmt.Println()
 		fmt.Println("DOCUFANK WALLET SCAN")
 		fmt.Println("==============================")
-
 		for _, account := range result.Accounts {
-			fmt.Printf("\nLabel       : %s\n", account.Label)
-			fmt.Printf("Address     : %s\n", account.Address)
-			fmt.Printf("Balance     : %d DOCU\n", account.Balance)
-			fmt.Printf("Nonce       : %d\n", account.Nonce)
-			fmt.Printf("Transactions: %d\n", len(account.Transactions))
-
+			fmt.Printf("\\nLabel       : %s\\n", account.Label)
+			fmt.Printf("Address     : %s\\n", account.Address)
+			fmt.Printf("Balance     : %d DOCU\\n", account.Balance)
+			fmt.Printf("Nonce       : %d\\n", account.Nonce)
+			fmt.Printf("Transactions: %d\\n", len(account.Transactions))
 			for _, record := range account.Transactions {
-				fmt.Printf(
-					"  Block #%d | %s | %d DOCU | %s -> %s\n",
-					record.BlockHeight,
-					record.Direction,
-					record.Transaction.Amount,
-					record.Transaction.From,
-					record.Transaction.To,
-				)
+				fmt.Printf("  Block #%d | %s | %d DOCU | %s -> %s\\n",
+					record.BlockHeight, record.Direction, record.Transaction.Amount,
+					record.Transaction.From, record.Transaction.To)
 			}
 		}
-
-		fmt.Println("\n==============================")
-		fmt.Printf("Total Balance : %d DOCU\n", result.TotalBalance)
-		fmt.Printf("Block Height  : %d\n", result.BlockHeight)
+		fmt.Println("\\n==============================")
+		fmt.Printf("Total Balance : %d DOCU\\n", result.TotalBalance)
+		fmt.Printf("Block Height  : %d\\n", result.BlockHeight)
 		fmt.Println("Scan completed successfully.")
-
 	default:
 		fmt.Println("Unknown wallet command")
-		fmt.Println("Available: new, list, show, import, export, scan, encrypt, verify-encrypted")
+		fmt.Println("Available: new, list, import, show, scan, migrate-legacy, verify-encrypted")
 	}
 }
