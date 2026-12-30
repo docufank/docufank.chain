@@ -50,7 +50,6 @@ func TestVerifyFailsForInvalidHex(t *testing.T) {
 	}
 }
 
-
 func TestKeyPairFromPrivateBytes(t *testing.T) {
 	original, err := GenerateKeyPair()
 	if err != nil {
