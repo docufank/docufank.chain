@@ -125,6 +125,7 @@ The snapshot contains public chain history and UTXO state only. It must never co
 
 Implemented in `internal/utxo/offline_signer.go` and `cmd/docufank/offline_v2_commands.go`:
 
+- `docufank create-offline-package-v2 <from-address> <to-address> <amount-duf> <fee-duf> <request-file> <snapshot-file> [database-path]` selects confirmed source UTXOs deterministically and creates the unsigned request and matching full-chain snapshot from one verified database read. It uses an explicit fee in duf, returns change to the source address, and refuses to overwrite either output file.
 - `docufank offline-sign-v2 <request-file> <snapshot-file> <trusted-height> <trusted-block-hash> <signed-output-file>` verifies the full snapshot against the independently supplied anchor and requires the request height/tip to match that exact checkpoint.
 - Before wallet unlock, the command prints each previous output, every destination output, possible change labels, input/output totals, fee, network, checkpoint, and request digest. It requires an interactive terminal and the exact word `SIGN`.
 - The encrypted wallet is unlocked only on the signer. Each input must belong to an account in that wallet. The generated transaction is self-verified against the same trusted UTXO view.
