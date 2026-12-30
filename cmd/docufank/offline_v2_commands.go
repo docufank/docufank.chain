@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -14,8 +15,167 @@ import (
 	"github.com/docufank/docufank.chain/internal/p2p_utxo"
 	"github.com/docufank/docufank.chain/internal/storage"
 	"github.com/docufank/docufank.chain/internal/utxo"
+	"github.com/docufank/docufank.chain/internal/wallet"
 	"golang.org/x/term"
 )
+
+
+func buildOfflineSigningRequest(
+	db *storage.DatabaseV2,
+	fromAddress, toAddress string,
+	amount, fee int64,
+	now time.Time,
+) (utxo.OfflineSigningRequest, utxo.OfflineSigningAmounts, error) {
+	var request utxo.OfflineSigningRequest
+	var amounts utxo.OfflineSigningAmounts
+	if db == nil || len(db.Blocks) == 0 {
+		return request, amounts, errors.New("verified V2 database is required")
+	}
+	if !wallet.IsValidAddress(fromAddress) || !wallet.IsValidAddress(toAddress) {
+		return request, amounts, errors.New("sender or recipient address is invalid")
+	}
+	if amount <= 0 || fee < 0 || amount > int64(^uint64(0)>>1)-fee {
+		return request, amounts, errors.New("amount or fee is outside allowed limits")
+	}
+	target := amount + fee
+	available := make([]storage.UTXOEntryV2, 0)
+	for _, entry := range db.UTXOs {
+		if entry.Output.Address == fromAddress {
+			available = append(available, entry)
+		}
+	}
+	sort.Slice(available, func(i, j int) bool {
+		if available[i].OutPoint.TxID != available[j].OutPoint.TxID {
+			return available[i].OutPoint.TxID < available[j].OutPoint.TxID
+		}
+		return available[i].OutPoint.Index < available[j].OutPoint.Index
+	})
+	var selected []storage.UTXOEntryV2
+	for _, entry := range available {
+		if entry.Output.Value <= 0 || entry.Output.Value > int64(^uint64(0)>>1)-amounts.InputTotal {
+			return request, utxo.OfflineSigningAmounts{}, errors.New("available input total overflow or invalid UTXO")
+		}
+		selected = append(selected, entry)
+		amounts.InputTotal += entry.Output.Value
+		if amounts.InputTotal >= target {
+			break
+		}
+	}
+	if amounts.InputTotal < target {
+		return request, utxo.OfflineSigningAmounts{}, errors.New("insufficient confirmed DOCU balance for amount and fee")
+	}
+	tx := utxo.Transaction{Version: 1}
+	for _, entry := range selected {
+		tx.Inputs = append(tx.Inputs, utxo.TxInput{PreviousOutPoint: entry.OutPoint})
+		request.Previous = append(request.Previous, utxo.PreviousOutputClaim{
+			OutPoint: entry.OutPoint,
+			Value: entry.Output.Value,
+			Address: entry.Output.Address,
+		})
+	}
+	tx.Outputs = append(tx.Outputs, utxo.TxOutput{Value: amount, Address: toAddress})
+	change := amounts.InputTotal - target
+	if change > 0 {
+		tx.Outputs = append(tx.Outputs, utxo.TxOutput{Value: change, Address: fromAddress})
+	}
+	amounts.OutputTotal = amount + change
+	amounts.Fee = fee
+	tip := db.Blocks[len(db.Blocks)-1]
+	expires := now.Add(30 * time.Minute).UTC()
+	request.FormatVersion = utxo.OfflineSigningFormatVersion
+	request.NetworkID = utxo.OfflineSigningNetworkID
+	request.CreatedAt = now.UTC()
+	request.ExpiresAt = &expires
+	request.ChainHeight = tip.Height
+	request.ChainTip = tip.Hash
+	request.Transaction = tx
+	if err := request.ValidateStructure(now); err != nil {
+		return utxo.OfflineSigningRequest{}, utxo.OfflineSigningAmounts{}, err
+	}
+	return request, amounts, nil
+}
+
+// runV2CreateOfflinePackage builds a data-only unsigned request and a matching
+// independently verifiable snapshot from one verified database read.
+func runV2CreateOfflinePackage(args []string) {
+	if len(args) < 6 || len(args) > 7 {
+		fmt.Println("Usage: docufank create-offline-package-v2 <from-address> <to-address> <amount-duf> <fee-duf> <request-file> <snapshot-file> [database-path]")
+		return
+	}
+	amount, err := strconv.ParseInt(args[2], 10, 64)
+	if err != nil {
+		fmt.Println("Amount duf tidak valid:", err)
+		return
+	}
+	fee, err := strconv.ParseInt(args[3], 10, 64)
+	if err != nil {
+		fmt.Println("Fee duf tidak valid:", err)
+		return
+	}
+	databasePath := chainV2File
+	if len(args) == 7 && args[6] != "" {
+		databasePath = args[6]
+	}
+	requestPath, err := filepath.Abs(args[4])
+	if err != nil {
+		fmt.Println("Request path tidak valid:", err)
+		return
+	}
+	snapshotPath, err := filepath.Abs(args[5])
+	if err != nil {
+		fmt.Println("Snapshot path tidak valid:", err)
+		return
+	}
+	if requestPath == snapshotPath {
+		fmt.Println("Request dan snapshot harus menggunakan dua file berbeda.")
+		return
+	}
+	db, _, err := storage.LoadV2Verified(databasePath, storage.ConsensusDifficultyRuleV2)
+	if err != nil {
+		fmt.Println("Database V2 tidak lolos verifikasi:", err)
+		return
+	}
+	now := time.Now().UTC()
+	request, amounts, err := buildOfflineSigningRequest(db, args[0], args[1], amount, fee, now)
+	if err != nil {
+		fmt.Println("Pembuatan request ditolak:", err)
+		return
+	}
+	requestBytes, err := json.MarshalIndent(request, "", "  ")
+	if err != nil {
+		fmt.Println("Encode request gagal:", err)
+		return
+	}
+	snapshotBytes, err := storage.EncodeOfflineSnapshotV2(db, now)
+	if err != nil {
+		fmt.Println("Encode snapshot gagal:", err)
+		return
+	}
+	if err := writeNewPrivateFile(snapshotPath, snapshotBytes); err != nil {
+		fmt.Println("Penyimpanan snapshot gagal:", err)
+		return
+	}
+	if err := writeNewPrivateFile(requestPath, requestBytes); err != nil {
+		_ = os.Remove(snapshotPath)
+		fmt.Println("Penyimpanan request gagal; snapshot sementara dibersihkan:", err)
+		return
+	}
+	digest, _ := request.Digest()
+	tip := db.Blocks[len(db.Blocks)-1]
+	fmt.Println("DOCUFANK V2 OFFLINE SIGNING PACKAGE CREATED")
+	fmt.Println("Network       :", storage.OfflineSnapshotV2NetworkID)
+	fmt.Println("Checkpoint    :", tip.Height)
+	fmt.Println("Block hash    :", tip.Hash)
+	fmt.Println("Request file  :", requestPath)
+	fmt.Println("Snapshot file :", snapshotPath)
+	fmt.Println("Input total   :", formatDUF(amounts.InputTotal))
+	fmt.Println("Recipient     :", args[1])
+	fmt.Println("Amount        :", formatDUF(amount))
+	fmt.Println("Change        :", formatDUF(amounts.InputTotal-amount-fee))
+	fmt.Println("Fee           :", formatDUF(fee))
+	fmt.Println("Request digest:", digest)
+	fmt.Println("Pindahkan hanya request dan snapshot ke perangkat offline; jangan pindahkan wallet terenkripsi.")
+}
 
 func readBoundedRegularFile(path string, maxBytes int64) ([]byte, error) {
 	if strings.TrimSpace(path) == "" {
