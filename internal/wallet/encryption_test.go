@@ -282,7 +282,6 @@ func contains(data, value []byte) bool {
 	return false
 }
 
-
 func TestSaveEncryptedReplacePreservesPreviousEncryptedWallet(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "wallet.encrypted.json")
 	w := New()
