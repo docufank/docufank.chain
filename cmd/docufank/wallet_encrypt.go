@@ -202,10 +202,8 @@ func handleWalletCreateOrImport(args []string) {
 			fmt.Println("Error membaca private key:", readErr)
 			return
 		}
-		privateHex := string(privateKey)
+		account, err = w.ImportBytes(label, privateKey)
 		clearPassword(privateKey)
-		account, err = w.Import(label, privateHex)
-		privateHex = ""
 	default:
 		fmt.Println("Unknown wallet command")
 		return
