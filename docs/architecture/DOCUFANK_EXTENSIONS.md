@@ -40,6 +40,18 @@ analogy does not imply protocol compatibility with Bitcoin.
   must never be stored in or published through extension repositories,
   configuration, logs, or deployment artifacts.
 
+## Registry and activation boundary
+
+The application registry exposes both profiles as enabled service profiles:
+- `jombang` — DOCUFANK Jombang
+- `bojonegoro` — DOCUFANK Bojonegoro
+
+Both resolve to the same native network ID, `docufank-utxo-v2-mainnet`. The
+`docufank extensions` CLI command lists the registered profiles and their
+native network binding. This enables profile discovery and selection at the
+application layer; it does not imply that profile-specific services, operators,
+endpoints, or infrastructure have been deployed.
+
 ## Scope still requiring a feature specification
 
 The names Jombang and Bojonegoro identify extension profiles, not yet a complete
