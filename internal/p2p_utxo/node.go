@@ -375,6 +375,18 @@ func (n *Node) Close() error {
 }
 
 func (n *Node) serveConn(conn net.Conn) {
+	// tls.Listener performs its handshake lazily on the first read. Complete it
+	// before reserving a peer slot or exposing the connection to the P2P layer,
+	// so VerifyConnection enforces the certificate allowlist/revocation policy
+	// before an untrusted TLS peer can become visible as a connected peer.
+	if tlsConn, ok := conn.(*tls.Conn); ok {
+		_ = tlsConn.SetDeadline(time.Now().Add(HandshakeTimeout))
+		if err := tlsConn.Handshake(); err != nil {
+			_ = tlsConn.Close()
+			return
+		}
+	}
+
 	key := conn.RemoteAddr().String()
 	host, _, splitErr := net.SplitHostPort(key)
 	if splitErr != nil || n.guard.acquire(host) != nil {
