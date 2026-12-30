@@ -68,12 +68,26 @@ func (n *Node) BuildMiningTemplate(ctx context.Context, minerAddress string) (*u
 		fees += fee
 		included = append(included, transaction)
 	}
+	maxInt := uint64(^uint(0) >> 1)
+	if height > maxInt {
+		return nil, errors.New("block height exceeds supported monetary height")
+	}
 	subsidy, err := monetary.Subsidy(int(height))
 	if err != nil {
 		return nil, fmt.Errorf("calculate V2 subsidy: %w", err)
 	}
+	remainingMining, err := monetary.RemainingMiningSupply(state.TotalMiningIssued)
+	if err != nil {
+		return nil, fmt.Errorf("read remaining V2 mining allocation: %w", err)
+	}
+	if subsidy > remainingMining {
+		subsidy = remainingMining
+	}
 	if fees > math.MaxInt64-subsidy {
 		return nil, errors.New("coinbase reward overflow")
+	}
+	if subsidy+fees <= 0 {
+		return nil, errors.New("no mining subsidy or transaction fees remain for a valid coinbase")
 	}
 	coinbase := utxo.Transaction{
 		Version: 1, Coinbase: true, ExtraNonce: height,
