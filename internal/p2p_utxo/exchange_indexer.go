@@ -103,7 +103,8 @@ func (i *ExchangeIndexer) Sync(genesisHash string, blocks []utxoblock.BlockV2) e
 			if !tx.Coinbase {
 				for _, input := range tx.Inputs {
 					previous := strings.ToLower(input.PreviousOutPoint.TxID)
-					if previousTx, ok := next.Transactions[previous]; !ok || int(input.PreviousOutPoint.Index) >= len(previousTx.Transaction.Outputs) {
+					previousTx, ok := next.Transactions[previous]
+					if !ok || uint64(input.PreviousOutPoint.Index) >= uint64(len(previousTx.Transaction.Outputs)) {
 						return fmt.Errorf("transaction %s spends unknown output %s:%d", txid, previous, input.PreviousOutPoint.Index)
 					}
 					output := previousTx.Transaction.Outputs[input.PreviousOutPoint.Index]
