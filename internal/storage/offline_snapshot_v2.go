@@ -244,7 +244,6 @@ func consumeSnapshotJSONValue(decoder *json.Decoder) error {
 	return nil
 }
 
-
 // SaveOfflineSnapshotV2 writes a snapshot as a new private-permission file.
 // Existing files and symlink destinations are never overwritten.
 func SaveOfflineSnapshotV2(path string, db *DatabaseV2, exportedAt time.Time) error {
