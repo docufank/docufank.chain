@@ -3,6 +3,7 @@ package p2p_utxo
 import (
 	"encoding/hex"
 	"encoding/json"
+	"crypto/subtle"
 	"errors"
 	"net/http"
 	"strconv"
@@ -13,8 +14,6 @@ import (
 	"github.com/docufank/docufank.chain/internal/utxoblock"
 	"github.com/docufank/docufank.chain/internal/wallet"
 )
-
-const maxExchangeReadRequestBytes = 1 << 20
 
 // ExchangeAPI exposes read-only UTXO V2 data for exchange deposit watchers.
 // It deliberately has no wallet, signing, withdrawal, or private-key methods.
@@ -89,7 +88,7 @@ func (a *ExchangeAPI) authorized(r *http.Request) bool {
 	}
 	value = strings.TrimPrefix(value, prefix)
 	return len(value) == len(a.token) &&
-		subtleConstantTimeEqual(value, a.token)
+		subtle.ConstantTimeCompare([]byte(value), []byte(a.token)) == 1
 }
 
 func (a *ExchangeAPI) requireAuth(w http.ResponseWriter, r *http.Request) bool {
