@@ -125,6 +125,21 @@ func TestOfflineSignedImporterRejectsChangedOutputsAndDigest(t *testing.T) {
 	if _, err := DecodeOfflineSignedTransaction(encoded, request, set, now); err == nil {
 		t.Fatal("expected wrong request digest rejection")
 	}
+
+	retargeted := request
+	retargeted.CreatedAt = now.Add(-30 * time.Second)
+	newDigest, err := retargeted.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed.RequestDigest = newDigest
+	encoded, err = json.Marshal(signed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecodeOfflineSignedTransaction(encoded, retargeted, set, now); err == nil {
+		t.Fatal("expected request retargeting to fail approval attestation")
+	}
 }
 
 func TestOfflineSignedImporterRejectsSpentInput(t *testing.T) {
