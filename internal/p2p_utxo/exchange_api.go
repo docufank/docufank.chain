@@ -173,6 +173,28 @@ func (a *ExchangeAPI) block(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (a *ExchangeAPI) syncIndex() (uint64, error) {
+	a.node.mu.RLock()
+	if a.node.db == nil || len(a.node.db.Blocks) == 0 {
+		a.node.mu.RUnlock()
+		return 0, errors.New("chain unavailable")
+	}
+	blocks := a.node.db.Blocks
+	genesisHash := a.node.db.GenesisHash
+	tip := blocks[len(blocks)-1]
+	height := tip.Height
+	if a.indexer.MatchesTip(genesisHash, height, tip.Hash) {
+		a.node.mu.RUnlock()
+		return height, nil
+	}
+	snapshot := append([]utxoblock.BlockV2(nil), blocks...)
+	a.node.mu.RUnlock()
+	if err := a.indexer.Sync(genesisHash, snapshot); err != nil {
+		return 0, err
+	}
+	return height, nil
+}
+
 func (a *ExchangeAPI) transaction(w http.ResponseWriter, r *http.Request) {
 	if !a.requireAuth(w, r) {
 		return
@@ -183,17 +205,8 @@ func (a *ExchangeAPI) transaction(w http.ResponseWriter, r *http.Request) {
 		writeExchangeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid transaction ID"})
 		return
 	}
-	a.node.mu.RLock()
-	if a.node.db == nil || len(a.node.db.Blocks) == 0 {
-		a.node.mu.RUnlock()
-		writeExchangeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "chain unavailable"})
-		return
-	}
-	blocks := append([]utxoblock.BlockV2(nil), a.node.db.Blocks...)
-	genesisHash := a.node.db.GenesisHash
-	tip := uint64(len(blocks) - 1)
-	a.node.mu.RUnlock()
-	if err := a.indexer.Sync(genesisHash, blocks); err != nil {
+	tip, err := a.syncIndex()
+	if err != nil {
 		writeExchangeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "transaction index unavailable"})
 		return
 	}
@@ -220,16 +233,7 @@ func (a *ExchangeAPI) addressUTXOs(w http.ResponseWriter, r *http.Request) {
 		writeExchangeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid DOCUFANK address"})
 		return
 	}
-	a.node.mu.RLock()
-	if a.node.db == nil || len(a.node.db.Blocks) == 0 {
-		a.node.mu.RUnlock()
-		writeExchangeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "chain unavailable"})
-		return
-	}
-	blocks := append([]utxoblock.BlockV2(nil), a.node.db.Blocks...)
-	genesisHash := a.node.db.GenesisHash
-	a.node.mu.RUnlock()
-	if err := a.indexer.Sync(genesisHash, blocks); err != nil {
+	if _, err := a.syncIndex(); err != nil {
 		writeExchangeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "address index unavailable"})
 		return
 	}
