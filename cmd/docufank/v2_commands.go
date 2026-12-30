@@ -21,11 +21,10 @@ const chainV2File = "chain-v2.json"
 
 const founderV2Address = "df19ae828a3ae5cfa28ec9db63d9048fadd9fd1916f"
 
-
 type v2TransportOptions struct {
-	certFile string
-	keyFile  string
-	caFile   string
+	certFile      string
+	keyFile       string
+	caFile        string
 	allowlistFile string
 	revokedFile   string
 	peerStoreFile string
@@ -50,7 +49,9 @@ func parseV2TransportOptions(args []string) ([]string, v2TransportOptions, error
 		if _, exists := seen[option]; exists && option != "--dns-seed" {
 			return nil, options, fmt.Errorf("duplicate TLS option: %s", option)
 		}
-		if option != "--dns-seed" { seen[option] = struct{}{} }
+		if option != "--dns-seed" {
+			seen[option] = struct{}{}
+		}
 		if i+1 >= len(args) || strings.TrimSpace(args[i+1]) == "" {
 			return nil, options, fmt.Errorf("%s requires a value", option)
 		}
@@ -74,7 +75,9 @@ func parseV2TransportOptions(args []string) ([]string, v2TransportOptions, error
 	}
 	count := 0
 	for _, value := range []string{options.certFile, options.keyFile, options.caFile} {
-		if value != "" { count++ }
+		if value != "" {
+			count++
+		}
 	}
 	if count != 0 && count != 3 {
 		return nil, options, errors.New("TLS requires --tls-cert, --tls-key, and --tls-ca together")
@@ -280,7 +283,10 @@ func runV2Balance(args []string) {
 // explicitly supplied payout address, and broadcasts it to ready peers.
 func runV2Mine(args []string) {
 	args, transport, parseErr := parseV2TransportOptions(args)
-	if parseErr != nil { fmt.Println("Opsi transport tidak valid:", parseErr); return }
+	if parseErr != nil {
+		fmt.Println("Opsi transport tidak valid:", parseErr)
+		return
+	}
 	if len(args) < 1 || strings.TrimSpace(args[0]) == "" {
 		fmt.Println("Usage: docufank mine-v2 <miner-address> [database-path] [listen-address] [seed-host:port,...] [--tls-cert FILE --tls-key FILE --tls-ca FILE] [--tls-allowlist FILE] [--tls-revoked FILE]")
 		return
@@ -306,12 +312,18 @@ func runV2Mine(args []string) {
 		return
 	}
 	defer node.Close()
-	if err := configureV2Transport(node, transport); err != nil { fmt.Println("Konfigurasi mutual TLS gagal:", err); return }
+	if err := configureV2Transport(node, transport); err != nil {
+		fmt.Println("Konfigurasi mutual TLS gagal:", err)
+		return
+	}
 	if err := node.Listen(listenAddress); err != nil {
 		fmt.Println("Gagal membuka listener P2P V2:", err)
 		return
 	}
-	if err := loadV2BootstrapPeers(node, transport); err != nil { fmt.Println("Bootstrap peer gagal dimuat:", err); return }
+	if err := loadV2BootstrapPeers(node, transport); err != nil {
+		fmt.Println("Bootstrap peer gagal dimuat:", err)
+		return
+	}
 	if len(args) > 3 && strings.TrimSpace(args[3]) != "" {
 		for _, seed := range strings.Split(args[3], ",") {
 			seed = strings.TrimSpace(seed)
@@ -340,7 +352,11 @@ func runV2Mine(args []string) {
 	fmt.Println("Difficulty   :", block.Difficulty)
 	fmt.Println("Peers ready  :", node.Peers())
 	fmt.Println("Database     :", databasePath)
-	if transport.peerStoreFile != "" { if err := node.SavePeerStore(transport.peerStoreFile); err != nil { fmt.Println("Gagal menyimpan peer store:", err) } }
+	if transport.peerStoreFile != "" {
+		if err := node.SavePeerStore(transport.peerStoreFile); err != nil {
+			fmt.Println("Gagal menyimpan peer store:", err)
+		}
+	}
 	if node.Peers() == 0 {
 		fmt.Println("PERINGATAN: blok tersimpan lokal; belum ada peer siap untuk menerima relay.")
 	}
@@ -356,7 +372,10 @@ func v2CommandExists() bool {
 // unless the complete local chain has passed consensus replay verification.
 func runV2Node(args []string) {
 	args, transport, parseErr := parseV2TransportOptions(args)
-	if parseErr != nil { fmt.Println("Opsi transport tidak valid:", parseErr); return }
+	if parseErr != nil {
+		fmt.Println("Opsi transport tidak valid:", parseErr)
+		return
+	}
 	listenAddress := "127.0.0.1:18334"
 	if len(args) > 0 && args[0] != "" {
 		listenAddress = args[0]
@@ -383,12 +402,18 @@ func runV2Node(args []string) {
 	}
 	defer node.Close()
 
-	if err := configureV2Transport(node, transport); err != nil { fmt.Println("Konfigurasi mutual TLS gagal:", err); return }
+	if err := configureV2Transport(node, transport); err != nil {
+		fmt.Println("Konfigurasi mutual TLS gagal:", err)
+		return
+	}
 	if err := node.Listen(listenAddress); err != nil {
 		fmt.Println("Gagal membuka listener P2P V2:", err)
 		return
 	}
-	if err := loadV2BootstrapPeers(node, transport); err != nil { fmt.Println("Bootstrap peer gagal dimuat:", err); return }
+	if err := loadV2BootstrapPeers(node, transport); err != nil {
+		fmt.Println("Bootstrap peer gagal dimuat:", err)
+		return
+	}
 
 	if len(args) > 1 && strings.TrimSpace(args[1]) != "" {
 		for _, seed := range strings.Split(args[1], ",") {
@@ -409,12 +434,18 @@ func runV2Node(args []string) {
 	fmt.Println("Genesis hash   :", db.GenesisHash)
 	fmt.Println("Block height   :", node.Height())
 	fmt.Println("Known peers    :", node.Peers())
-	if transport.peerStoreFile != "" { fmt.Println("Peer store     :", transport.peerStoreFile) }
+	if transport.peerStoreFile != "" {
+		fmt.Println("Peer store     :", transport.peerStoreFile)
+	}
 	fmt.Println("Tekan Ctrl+C untuk menghentikan node.")
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	<-ctx.Done()
-	if transport.peerStoreFile != "" { if err := node.SavePeerStore(transport.peerStoreFile); err != nil { fmt.Println("Gagal menyimpan peer store:", err) } }
+	if transport.peerStoreFile != "" {
+		if err := node.SavePeerStore(transport.peerStoreFile); err != nil {
+			fmt.Println("Gagal menyimpan peer store:", err)
+		}
+	}
 	fmt.Println("Menghentikan node P2P V2...")
 }
