@@ -11,14 +11,20 @@ import (
 const encryptedWalletFile = "wallet.encrypted.json"
 
 func encryptLegacyWallet() {
-	// Pastikan wallet lama tersedia.
-	if _, err := os.Stat(walletFile); err != nil {
+	// Pastikan wallet lama adalah file biasa, bukan symbolic link.
+	legacyInfo, err := os.Lstat(walletFile)
+	if err != nil {
 		fmt.Println("Error: wallet lama tidak ditemukan:", err)
+		return
+	}
+	if !legacyInfo.Mode().IsRegular() {
+		fmt.Println("Error: wallet lama bukan file biasa; migrasi dibatalkan.")
 		return
 	}
 
 	// Jangan pernah menimpa wallet terenkripsi yang sudah ada.
-	if _, err := os.Stat(encryptedWalletFile); err == nil {
+	encryptedInfo, err := os.Lstat(encryptedWalletFile)
+	if err == nil {
 		fmt.Println("Error: wallet terenkripsi sudah ada.")
 		fmt.Println("File tidak diubah.")
 		return
@@ -26,6 +32,7 @@ func encryptLegacyWallet() {
 		fmt.Println("Error memeriksa wallet terenkripsi:", err)
 		return
 	}
+	_ = encryptedInfo
 
 	// Baca wallet lama.
 	w, err := wallet.Load(walletFile)
@@ -88,6 +95,16 @@ func encryptLegacyWallet() {
 }
 
 func verifyEncryptedWallet(args []string) {
+	info, err := os.Lstat(encryptedWalletFile)
+	if err != nil {
+		fmt.Println("Wallet verification failed:", err)
+		return
+	}
+	if !info.Mode().IsRegular() {
+		fmt.Println("Wallet verification failed: encrypted wallet is not a regular file.")
+		return
+	}
+
 	password, err := readPassword("Password wallet: ")
 	if err != nil {
 		fmt.Println("Error:", err)
