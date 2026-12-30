@@ -14,7 +14,7 @@ const base58Alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwx
 
 var (
 	errBase58Empty = errors.New("base58 value is empty")
-	errBase58Char = errors.New("base58 contains an invalid character")
+	errBase58Char  = errors.New("base58 contains an invalid character")
 	errBase58Check = errors.New("base58check checksum mismatch")
 )
 
