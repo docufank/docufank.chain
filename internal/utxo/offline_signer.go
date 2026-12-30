@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"io"
 	"reflect"
 	"time"
 
+	"github.com/docufank/docufank.chain/internal/crypto"
 	"github.com/docufank/docufank.chain/internal/wallet"
 )
 
@@ -17,14 +19,23 @@ const (
 	MaxOfflineSignedTransaction        = 1 << 20
 )
 
-// OfflineSignedTransaction carries only a signed public transaction and the
-// digest of the exact unsigned request. It never contains wallet material.
+// OfflineSigningApproval attests to the exact request digest and signed
+// transaction. It is an off-chain envelope signature and does not alter V2 consensus.
+type OfflineSigningApproval struct {
+	InputIndex uint32 `json:"input_index"`
+	PublicKey  string `json:"public_key"`
+	Signature  string `json:"signature"`
+}
+
+// OfflineSignedTransaction carries only a signed public transaction and
+// per-input approval attestations. It never contains wallet material.
 type OfflineSignedTransaction struct {
-	FormatVersion uint32      `json:"format_version"`
-	NetworkID     string      `json:"network_id"`
-	RequestDigest string      `json:"request_digest"`
-	SignedAt      time.Time   `json:"signed_at"`
-	Transaction   Transaction `json:"transaction"`
+	FormatVersion uint32                     `json:"format_version"`
+	NetworkID     string                     `json:"network_id"`
+	RequestDigest string                     `json:"request_digest"`
+	SignedAt      time.Time                  `json:"signed_at"`
+	Transaction   Transaction                `json:"transaction"`
+	Approvals     []OfflineSigningApproval   `json:"approvals"`
 }
 
 // SignOfflineSigningRequest signs only inputs owned by accounts in the
@@ -71,12 +82,40 @@ func SignOfflineSigningRequest(
 	if _, err := trustedUTXOs.ValidateTransaction(transaction); err != nil {
 		return result, OfflineSigningAmounts{}, fmt.Errorf("self-verify signed transaction: %w", err)
 	}
+	txID, err := transaction.ID()
+	if err != nil {
+		return result, OfflineSigningAmounts{}, fmt.Errorf("calculate signed transaction ID: %w", err)
+	}
+	signedAt := now.UTC()
+	approvals := make([]OfflineSigningApproval, 0, len(transaction.Inputs))
+	for index, input := range transaction.Inputs {
+		previous, exists := trustedUTXOs.Get(input.PreviousOutPoint)
+		if !exists {
+			return result, OfflineSigningAmounts{}, fmt.Errorf("input %d is no longer unspent", index)
+		}
+		account, ok := unlockedWallet.ByAddress(previous.Address)
+		if !ok {
+			return result, OfflineSigningAmounts{}, fmt.Errorf("input %d owner disappeared from unlocked wallet", index)
+		}
+		message := offlineApprovalMessage(OfflineSigningNetworkID, digest, txID, signedAt)
+		approvalSignature, err := crypto.Sign(account.Private, message)
+		account.Private = ""
+		if err != nil {
+			return result, OfflineSigningAmounts{}, fmt.Errorf("attest request for input %d: %w", index, err)
+		}
+		approvals = append(approvals, OfflineSigningApproval{
+			InputIndex: uint32(index),
+			PublicKey:  input.PublicKey,
+			Signature:  approvalSignature,
+		})
+	}
 	return OfflineSignedTransaction{
 		FormatVersion: OfflineSignedFormatVersion,
 		NetworkID:     OfflineSigningNetworkID,
 		RequestDigest: digest,
-		SignedAt:      now.UTC(),
+		SignedAt:      signedAt,
 		Transaction:   transaction,
+		Approvals:     approvals,
 	}, amounts, nil
 }
 
@@ -142,5 +181,35 @@ func DecodeOfflineSignedTransaction(
 	if _, err := trustedUTXOs.ValidateTransaction(signed.Transaction); err != nil {
 		return signed, fmt.Errorf("signed transaction validation failed: %w", err)
 	}
+	if len(signed.Approvals) != len(signed.Transaction.Inputs) {
+		return signed, errors.New("signed response must contain one approval attestation per input")
+	}
+	txID, err := signed.Transaction.ID()
+	if err != nil {
+		return signed, fmt.Errorf("calculate imported transaction ID: %w", err)
+	}
+	message := offlineApprovalMessage(signed.NetworkID, signed.RequestDigest, txID, signed.SignedAt)
+	for index, input := range signed.Transaction.Inputs {
+		approval := signed.Approvals[index]
+		if approval.InputIndex != uint32(index) || approval.PublicKey != input.PublicKey {
+			return signed, fmt.Errorf("approval %d does not match its transaction input", index)
+		}
+		if !crypto.Verify(approval.PublicKey, message, approval.Signature) {
+			return signed, fmt.Errorf("approval %d does not authenticate the request digest", index)
+		}
+	}
 	return signed, nil
+}
+
+// offlineApprovalMessage binds the response attestation to this application,
+// network, request digest, transaction ID, and signing time. It is deliberately
+// outside the consensus transaction signature hash to preserve V2 compatibility.
+func offlineApprovalMessage(networkID, requestDigest, txID string, signedAt time.Time) string {
+	return strings.Join([]string{
+		"docufank/offline-signed-response/v1",
+		networkID,
+		requestDigest,
+		txID,
+		signedAt.UTC().Format(time.RFC3339Nano),
+	}, "\n")
 }
