@@ -23,14 +23,14 @@ type indexedTransaction struct {
 
 type indexedAddressUTXO struct {
 	OutPoint utxo.OutPoint `json:"outpoint"`
-	Output utxo.TxOutput `json:"output"`
+	Output   utxo.TxOutput `json:"output"`
 }
 
 type exchangeIndexSnapshot struct {
-	Version uint32 `json:"version"`
-	GenesisHash string `json:"genesis_hash"`
-	BlockHashes []string `json:"block_hashes"`
-	Transactions map[string]indexedTransaction `json:"transactions"`
+	Version      uint32                          `json:"version"`
+	GenesisHash  string                          `json:"genesis_hash"`
+	BlockHashes  []string                        `json:"block_hashes"`
+	Transactions map[string]indexedTransaction   `json:"transactions"`
 	AddressUTXOs map[string][]indexedAddressUTXO `json:"address_utxos"`
 }
 
@@ -138,7 +138,7 @@ func (i *ExchangeIndexer) Sync(genesisHash string, blocks []utxoblock.BlockV2) e
 				}
 				next.AddressUTXOs[output.Address] = append(next.AddressUTXOs[output.Address], indexedAddressUTXO{
 					OutPoint: outpoint,
-					Output: output,
+					Output:   output,
 				})
 			}
 		}
