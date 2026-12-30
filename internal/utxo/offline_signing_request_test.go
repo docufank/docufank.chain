@@ -149,7 +149,6 @@ func TestOfflineSigningRequestRejectsDuplicateInputs(t *testing.T) {
 	}
 }
 
-
 func TestDecodeOfflineSigningRequestRejectsDuplicateJSONMembers(t *testing.T) {
 	now := time.Now().UTC()
 	request := validOfflineRequest(t, now)
