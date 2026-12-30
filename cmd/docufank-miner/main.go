@@ -27,7 +27,7 @@ type miningTemplateResponse struct {
 	JobID     string              `json:"job_id"`
 	ExpiresAt time.Time           `json:"expires_at"`
 	NetworkID string              `json:"network_id"`
-	Template  utxoblock.BlockV2   `json:"template"`
+	Template  utxoblock.BlockV2 `json:"template"`
 }
 
 type submitResponse struct {
@@ -105,8 +105,8 @@ func newAPIClient(rawURL, token string) (*apiClient, error) {
 	}
 	return &apiClient{
 		baseURL: strings.TrimRight(parsed.String(), "/"),
-		token: token,
-		http: &http.Client{Timeout: 30 * time.Second},
+		token:   token,
+		http:    &http.Client{Timeout: 30 * time.Second},
 	}, nil
 }
 
