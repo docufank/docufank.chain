@@ -19,7 +19,6 @@ import (
 	"golang.org/x/term"
 )
 
-
 func buildOfflineSigningRequest(
 	db *storage.DatabaseV2,
 	fromAddress, toAddress string,
@@ -69,8 +68,8 @@ func buildOfflineSigningRequest(
 		tx.Inputs = append(tx.Inputs, utxo.TxInput{PreviousOutPoint: entry.OutPoint})
 		request.Previous = append(request.Previous, utxo.PreviousOutputClaim{
 			OutPoint: entry.OutPoint,
-			Value: entry.Output.Value,
-			Address: entry.Output.Address,
+			Value:    entry.Output.Value,
+			Address:  entry.Output.Address,
 		})
 	}
 	tx.Outputs = append(tx.Outputs, utxo.TxOutput{Value: amount, Address: toAddress})
