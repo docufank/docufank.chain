@@ -148,3 +148,21 @@ func TestOfflineSigningRequestRejectsDuplicateInputs(t *testing.T) {
 		t.Fatal("expected duplicate input rejection")
 	}
 }
+
+
+func TestDecodeOfflineSigningRequestRejectsDuplicateJSONMembers(t *testing.T) {
+	now := time.Now().UTC()
+	request := validOfflineRequest(t, now)
+	encoded, err := json.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Duplicate a top-level field with a conflicting value. The standard
+	// encoding/json decoder accepts this unless the request parser rejects it.
+	withDuplicate := strings.TrimSuffix(string(encoded), "}") +
+		`, "network_id": "attacker-network"}`
+	if _, err := DecodeOfflineSigningRequest([]byte(withDuplicate), now); err == nil {
+		t.Fatal("expected duplicate JSON member rejection")
+	}
+}
