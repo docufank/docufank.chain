@@ -78,25 +78,25 @@ type peer struct {
 }
 
 type Node struct {
-	mu       sync.RWMutex
-	db       *storage.DatabaseV2
-	path     string
-	rule     storage.DifficultyRuleV2
-	mempool  *utxomempool.Mempool
-	peersMu  sync.Mutex
-	peers    map[string]*peer
-	listener net.Listener
-	ctx      context.Context
-	cancel   context.CancelFunc
-	seedMu   sync.Mutex
-	seeds    map[string]struct{}
-	guard    *peerGuard
-	tlsCert  tls.Certificate
-	tlsRoots *x509.CertPool
-	tlsOn    bool
-	peerPolicyMu      sync.RWMutex
-	allowedPeerCerts  map[string]struct{}
-	revokedPeerCerts  map[string]struct{}
+	mu               sync.RWMutex
+	db               *storage.DatabaseV2
+	path             string
+	rule             storage.DifficultyRuleV2
+	mempool          *utxomempool.Mempool
+	peersMu          sync.Mutex
+	peers            map[string]*peer
+	listener         net.Listener
+	ctx              context.Context
+	cancel           context.CancelFunc
+	seedMu           sync.Mutex
+	seeds            map[string]struct{}
+	guard            *peerGuard
+	tlsCert          tls.Certificate
+	tlsRoots         *x509.CertPool
+	tlsOn            bool
+	peerPolicyMu     sync.RWMutex
+	allowedPeerCerts map[string]struct{}
+	revokedPeerCerts map[string]struct{}
 }
 
 func NewNode(db *storage.DatabaseV2, databasePath string, rule storage.DifficultyRuleV2) (*Node, error) {
@@ -218,10 +218,10 @@ func (n *Node) EnableMutualTLS(certFile, keyFile, caFile string) error {
 
 func (n *Node) serverTLSConfig() *tls.Config {
 	return &tls.Config{
-		MinVersion: tls.VersionTLS13,
-		Certificates: []tls.Certificate{n.tlsCert},
-		ClientAuth: tls.RequireAndVerifyClientCert,
-		ClientCAs: n.tlsRoots,
+		MinVersion:       tls.VersionTLS13,
+		Certificates:     []tls.Certificate{n.tlsCert},
+		ClientAuth:       tls.RequireAndVerifyClientCert,
+		ClientCAs:        n.tlsRoots,
 		VerifyConnection: n.verifyPeerCertificate,
 	}
 }
@@ -243,10 +243,10 @@ func (n *Node) dialPeer(address string) (net.Conn, error) {
 		return net.DialTimeout("tcp", address, HandshakeTimeout)
 	}
 	config := &tls.Config{
-		MinVersion: tls.VersionTLS13,
-		Certificates: []tls.Certificate{cert},
-		RootCAs: roots,
-		ServerName: host,
+		MinVersion:       tls.VersionTLS13,
+		Certificates:     []tls.Certificate{cert},
+		RootCAs:          roots,
+		ServerName:       host,
 		VerifyConnection: n.verifyPeerCertificate,
 	}
 	dialer := &net.Dialer{Timeout: HandshakeTimeout}
@@ -276,6 +276,14 @@ func (n *Node) AddSeed(address string) error {
 	if err := validatePeerAddress(address); err != nil {
 		return err
 	}
+	// Never dial this node's own advertised listening endpoint. A peer may
+	// gossip a seed address back to the node that originally advertised it.
+	n.peersMu.Lock()
+	if n.listener != nil && n.listener.Addr().String() == address {
+		n.peersMu.Unlock()
+		return nil
+	}
+	n.peersMu.Unlock()
 	n.seedMu.Lock()
 	if _, exists := n.seeds[address]; exists {
 		n.seedMu.Unlock()
