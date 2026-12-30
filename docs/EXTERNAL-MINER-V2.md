@@ -16,6 +16,19 @@ Requires the Go version declared by the repository's `go.mod` (Go 1.24.2).
 go build -o docufank-miner.exe ./cmd/docufank-miner
 ```
 
+## Three-role multi-node integration test
+
+Run the automated integration test with:
+
+```powershell
+go test ./cmd/docufank-miner -run TestExternalMinerSubmitsOverAPIAndBlockRelaysToMutualTLSPeer -v
+```
+
+The test creates two independent V2 nodes with ephemeral mutual-TLS certificates,
+connects them over P2P, runs the authenticated mining API on the first node,
+then exercises the external miner client and verifies that the accepted block
+is relayed to and durably replayed by the second node.
+
 ## Run against a local node
 
 Start a verified DOCU V2 node with the Mining API enabled first. In the same
