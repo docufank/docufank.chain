@@ -49,15 +49,9 @@ func TestAdaptiveDetectorRejectsInvalidTelemetry(t *testing.T) {
 
 func TestAdaptiveDetectorStateIsBoundedByPeerGuardCapacity(t *testing.T) {
 	guard := newPeerGuard(1)
-	for i := 0; i < maxTrackedIPs; i++ {
-		ip := "192.0.2.90"
-		if i > 0 {
-			ip = "198.51.100.90"
-		}
-		guard.observeTraffic(ip, 100)
-		if i == 0 {
-			break
-		}
+	guard.observeTraffic("192.0.2.90", 100)
+	if got := guard.observeTraffic("198.51.100.90", 100); got.Reason != "telemetry_capacity" {
+		t.Fatalf("expected capacity result for an untracked IP, got %+v", got)
 	}
 	if len(guard.ips) != 1 {
 		t.Fatalf("expected bounded telemetry state, got %d entries", len(guard.ips))
