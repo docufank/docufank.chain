@@ -340,6 +340,7 @@ func runV2Mine(args []string) {
 	fmt.Println("Difficulty   :", block.Difficulty)
 	fmt.Println("Peers ready  :", node.Peers())
 	fmt.Println("Database     :", databasePath)
+	if transport.peerStoreFile != "" { if err := node.SavePeerStore(transport.peerStoreFile); err != nil { fmt.Println("Gagal menyimpan peer store:", err) } }
 	if node.Peers() == 0 {
 		fmt.Println("PERINGATAN: blok tersimpan lokal; belum ada peer siap untuk menerima relay.")
 	}
@@ -387,6 +388,7 @@ func runV2Node(args []string) {
 		fmt.Println("Gagal membuka listener P2P V2:", err)
 		return
 	}
+	if err := loadV2BootstrapPeers(node, transport); err != nil { fmt.Println("Bootstrap peer gagal dimuat:", err); return }
 
 	if len(args) > 1 && strings.TrimSpace(args[1]) != "" {
 		for _, seed := range strings.Split(args[1], ",") {
