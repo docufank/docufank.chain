@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/docufank/docufank.chain/internal/utxo"
@@ -240,4 +242,84 @@ func consumeSnapshotJSONValue(decoder *json.Decoder) error {
 		return errors.New("unexpected JSON delimiter")
 	}
 	return nil
+}
+
+ 
+// SaveOfflineSnapshotV2 writes a snapshot as a new private-permission file.
+// Existing files and symlink destinations are never overwritten.
+func SaveOfflineSnapshotV2(path string, db *DatabaseV2, exportedAt time.Time) error {
+	if path == "" {
+		return errors.New("offline snapshot path is empty")
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return errors.New("offline snapshot destination already exists")
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("inspect offline snapshot destination: %w", err)
+	}
+	data, err := EncodeOfflineSnapshotV2(db, exportedAt)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return fmt.Errorf("create offline snapshot directory: %w", err)
+	}
+	temp, err := os.CreateTemp(dir, ".offline-snapshot-v2-*.tmp")
+	if err != nil {
+		return fmt.Errorf("create temporary offline snapshot: %w", err)
+	}
+	tempPath := temp.Name()
+	defer os.Remove(tempPath)
+	if err := temp.Chmod(0600); err != nil {
+		temp.Close()
+		return fmt.Errorf("protect temporary offline snapshot: %w", err)
+	}
+	if _, err := temp.Write(data); err != nil {
+		temp.Close()
+		return fmt.Errorf("write offline snapshot: %w", err)
+	}
+	if err := temp.Sync(); err != nil {
+		temp.Close()
+		return fmt.Errorf("sync offline snapshot: %w", err)
+	}
+	if err := temp.Close(); err != nil {
+		return fmt.Errorf("close offline snapshot: %w", err)
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return errors.New("offline snapshot destination appeared during export")
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("recheck offline snapshot destination: %w", err)
+	}
+	if err := os.Rename(tempPath, path); err != nil {
+		return fmt.Errorf("publish offline snapshot: %w", err)
+	}
+	return nil
+}
+
+// LoadAndVerifyOfflineSnapshotV2 rejects symlinks and non-regular files before
+// reading a bounded snapshot and performing full offline verification.
+func LoadAndVerifyOfflineSnapshotV2(
+	path string,
+	anchor SnapshotAnchorV2,
+	difficultyRule DifficultyRuleV2,
+	now time.Time,
+) (*DatabaseV2, error) {
+	if path == "" {
+		return nil, errors.New("offline snapshot path is empty")
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, fmt.Errorf("inspect offline snapshot: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("offline snapshot must be a regular non-symlink file")
+	}
+	if info.Size() <= 0 || info.Size() > MaxOfflineSnapshotV2Bytes {
+		return nil, errors.New("offline snapshot file size is invalid")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read offline snapshot: %w", err)
+	}
+	return VerifyOfflineSnapshotV2(data, anchor, difficultyRule, now)
 }
