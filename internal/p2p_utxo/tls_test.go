@@ -25,16 +25,16 @@ func writeTestTLSIdentity(t *testing.T, dir string) (string, string, string) {
 		t.Fatal(err)
 	}
 	template := &x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject: pkix.Name{CommonName: "docufank-p2p-test"},
-		DNSNames: []string{"localhost"},
-		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")},
-		NotBefore: time.Now().Add(-time.Minute),
-		NotAfter: time.Now().Add(time.Hour),
-		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
-		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "docufank-p2p-test"},
+		DNSNames:              []string{"localhost"},
+		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
+		NotBefore:             time.Now().Add(-time.Minute),
+		NotAfter:              time.Now().Add(time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
 		BasicConstraintsValid: true,
-		IsCA: true,
+		IsCA:                  true,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	if err != nil {
@@ -80,14 +80,24 @@ func TestMutualTLSConnectsV2Peers(t *testing.T) {
 		t.Fatal(err)
 	}
 	certPEM, err := os.ReadFile(cert)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	block, _ := pem.Decode(certPEM)
-	if block == nil { t.Fatal("test certificate PEM is invalid") }
+	if block == nil {
+		t.Fatal("test certificate PEM is invalid")
+	}
 	parsed, err := x509.ParseCertificate(block.Bytes)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	fingerprint := certificateFingerprint(parsed.Raw)
-	if err := server.SetPeerCertificatePolicy([]string{fingerprint}, nil); err != nil { t.Fatal(err) }
-	if err := client.SetPeerCertificatePolicy([]string{fingerprint}, nil); err != nil { t.Fatal(err) }
+	if err := server.SetPeerCertificatePolicy([]string{fingerprint}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.SetPeerCertificatePolicy([]string{fingerprint}, nil); err != nil {
+		t.Fatal(err)
+	}
 	if err := server.Listen("127.0.0.1:0"); err != nil {
 		t.Fatal(err)
 	}
@@ -123,17 +133,22 @@ func TestPlaintextLoopbackListenerRemainsAvailableForLocalTests(t *testing.T) {
 	}
 }
 
-
 func TestPeerCertificatePolicyRejectsUnknownAndRevokedCertificates(t *testing.T) {
 	node := newTLSNode(t, t.TempDir())
 	defer node.Close()
 	certPEM, _, _ := writeTestTLSIdentity(t, t.TempDir())
 	data, err := os.ReadFile(certPEM)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	block, _ := pem.Decode(data)
-	if block == nil { t.Fatal("test certificate PEM is invalid") }
+	if block == nil {
+		t.Fatal("test certificate PEM is invalid")
+	}
 	cert, err := x509.ParseCertificate(block.Bytes)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	fingerprint := certificateFingerprint(cert.Raw)
 
 	if err := node.SetPeerCertificatePolicy([]string{strings.Repeat("0", 64)}, nil); err != nil {
@@ -160,7 +175,6 @@ func TestPeerCertificatePolicyRejectsUnknownAndRevokedCertificates(t *testing.T)
 	}
 }
 
-
 // TestPeerCertificatePolicyRejectsTLSHandshakes verifies that the policy is
 // enforced by the TLS transport itself, not only by the fingerprint helper.
 func TestPeerCertificatePolicyRejectsTLSHandshakes(t *testing.T) {
@@ -175,19 +189,29 @@ func TestPeerCertificatePolicyRejectsTLSHandshakes(t *testing.T) {
 			dir := t.TempDir()
 			certFile, keyFile, caFile := writeTestTLSIdentity(t, dir)
 			certPEM, err := os.ReadFile(certFile)
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			block, _ := pem.Decode(certPEM)
-			if block == nil { t.Fatal("test certificate PEM is invalid") }
+			if block == nil {
+				t.Fatal("test certificate PEM is invalid")
+			}
 			cert, err := x509.ParseCertificate(block.Bytes)
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			fingerprint := certificateFingerprint(cert.Raw)
 
 			server := newTLSNode(t, dir)
 			client := newTLSNode(t, dir)
 			defer server.Close()
 			defer client.Close()
-			if err := server.EnableMutualTLS(certFile, keyFile, caFile); err != nil { t.Fatal(err) }
-			if err := client.EnableMutualTLS(certFile, keyFile, caFile); err != nil { t.Fatal(err) }
+			if err := server.EnableMutualTLS(certFile, keyFile, caFile); err != nil {
+				t.Fatal(err)
+			}
+			if err := client.EnableMutualTLS(certFile, keyFile, caFile); err != nil {
+				t.Fatal(err)
+			}
 
 			allowed := []string{strings.Repeat("0", 64)}
 			var revoked []string
@@ -195,8 +219,12 @@ func TestPeerCertificatePolicyRejectsTLSHandshakes(t *testing.T) {
 				allowed = []string{fingerprint}
 				revoked = []string{fingerprint}
 			}
-			if err := server.SetPeerCertificatePolicy(allowed, revoked); err != nil { t.Fatal(err) }
-			if err := server.Listen("127.0.0.1:0"); err != nil { t.Fatal(err) }
+			if err := server.SetPeerCertificatePolicy(allowed, revoked); err != nil {
+				t.Fatal(err)
+			}
+			if err := server.Listen("127.0.0.1:0"); err != nil {
+				t.Fatal(err)
+			}
 			server.peersMu.Lock()
 			address := server.listener.Addr().String()
 			server.peersMu.Unlock()
@@ -212,11 +240,17 @@ func TestThreeNodesDiscoverPeersOverMutualTLS(t *testing.T) {
 	dir := t.TempDir()
 	certFile, keyFile, caFile := writeTestTLSIdentity(t, dir)
 	certPEM, err := os.ReadFile(certFile)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	block, _ := pem.Decode(certPEM)
-	if block == nil { t.Fatal("test certificate PEM is invalid") }
+	if block == nil {
+		t.Fatal("test certificate PEM is invalid")
+	}
 	cert, err := x509.ParseCertificate(block.Bytes)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	fingerprint := certificateFingerprint(cert.Raw)
 
 	newNode := func(name string) *Node {
@@ -244,13 +278,23 @@ func TestThreeNodesDiscoverPeersOverMutualTLS(t *testing.T) {
 	defer bootstrap.Close()
 	defer joining.Close()
 
-	if err := seed.Listen("127.0.0.1:0"); err != nil { t.Fatal(err) }
-	if err := bootstrap.Listen("127.0.0.1:0"); err != nil { t.Fatal(err) }
-	if err := bootstrap.AddSeed(address(seed)); err != nil { t.Fatal(err) }
+	if err := seed.Listen("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := bootstrap.Listen("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := bootstrap.AddSeed(address(seed)); err != nil {
+		t.Fatal(err)
+	}
 	waitForPeerCount(t, bootstrap, 1, 5*time.Second)
 
-	if err := joining.Listen("127.0.0.1:0"); err != nil { t.Fatal(err) }
-	if err := joining.Connect(address(bootstrap)); err != nil { t.Fatal(err) }
+	if err := joining.Listen("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := joining.Connect(address(bootstrap)); err != nil {
+		t.Fatal(err)
+	}
 	waitForPeerCount(t, joining, 2, 8*time.Second)
 	waitForPeerCount(t, seed, 2, 5*time.Second)
 	waitForPeerCount(t, bootstrap, 2, 5*time.Second)
