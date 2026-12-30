@@ -88,3 +88,16 @@ The first transport-schema slice is now implemented in `internal/utxo/offline_si
 - A SHA-256 digest of the decoded request's deterministic Go JSON representation.
 
 This is deliberately only a transport and structural-validation layer. The previous-output claims remain untrusted. The digest is not a signature, does not prove authenticity, and does not prevent an attacker from constructing a different request. No signer command, trusted UTXO proof verification, wallet unlock flow, or online import command is implemented yet. Do not use this envelope to authorize a real transfer until those missing controls are implemented and independently reviewed.
+
+## Implementation status: trusted UTXO claim validation
+
+The next validation slice is implemented in `internal/utxo/offline_signing_validation.go`:
+
+- The caller must supply a separately obtained UTXO set; a nil view is rejected.
+- Every claimed previous output must exist in that view and match its exact value and owner address.
+- Input and output totals are calculated with signed-integer overflow checks.
+- The validator rejects outputs exceeding authenticated inputs and returns input total, output total, and fee without mutating the UTXO set.
+- Tests cover valid fee calculation, tampered value/address claims, missing/nil UTXO views, overspending, and input-total overflow.
+
+This helper does not establish that a supplied UTXO set is trustworthy. The offline device must build it from an independently validated chain snapshot or another reviewed authenticated state-transfer mechanism. The online node's claims, request digest, chain-tip hint, and an unverified database file are not trust anchors. The helper does not sign, unlock a wallet, import a transaction, or authorize broadcasting.
+
