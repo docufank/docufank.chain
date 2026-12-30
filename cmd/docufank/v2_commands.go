@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"os"
 	"os/signal"
 	"strings"
@@ -310,7 +311,8 @@ func runV2Mine(args []string) {
 		fmt.Println("Gagal membuka listener P2P V2:", err)
 		return
 	}
-	if err := loadV2BootstrapPeers(node, transport); err != nil { fmt.Println("Bootstrap peer gagal dimuat:", err); return }\n\tif len(args) > 3 && strings.TrimSpace(args[3]) != "" {
+	if err := loadV2BootstrapPeers(node, transport); err != nil { fmt.Println("Bootstrap peer gagal dimuat:", err); return }
+	if len(args) > 3 && strings.TrimSpace(args[3]) != "" {
 		for _, seed := range strings.Split(args[3], ",") {
 			seed = strings.TrimSpace(seed)
 			if seed == "" {
