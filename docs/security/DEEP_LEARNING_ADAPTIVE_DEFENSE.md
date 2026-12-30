@@ -1,6 +1,6 @@
 # DOCUFANK Deep Learning Adaptive Defense
 
-Status: **architecture proposal; model inference is not yet enabled**
+Status: **bounded adaptive statistical detector integrated; trained deep-learning inference is not yet enabled**
 
 This document defines a defensive, fail-safe architecture for adding deep-learning-assisted threat detection to DOCUFANK's P2P nodes. It does not claim that an ML model is trained, deployed, or capable of preventing every attack. A model must not be enabled in enforcement mode until the data, evaluation, implementation, and independent security review gates below are met.
 
@@ -18,8 +18,8 @@ The defense pipeline is:
 
 1. **Protocol gates (always authoritative):** message framing and size limits, strict decoding, handshake deadlines, network/genesis/protocol checks, TLS 1.3 mutual authentication where configured, and consensus/transaction validation.
 2. **Deterministic abuse controls (always active):** connection quotas, bounded queues and memory, per-peer/per-IP token buckets, timeouts, duplicate suppression, failure counters, and temporary quarantine.
-3. **Telemetry extraction (bounded and privacy-aware):** derive numeric behavioral features from P2P events. Never collect wallet files, private keys, seed phrases, passwords, TLS private keys, or transaction signing material.
-4. **ML inference (advisory by default):** a separately versioned model estimates anomaly classes and confidence. It does not decide block validity, fork choice, transaction validity, or consensus.
+3. **Telemetry extraction (bounded and privacy-aware):** derive numeric behavioral features from P2P events. The current implementation tracks per-IP message/byte rates in bounded five-second windows without retaining payloads. Never collect wallet files, private keys, seed phrases, passwords, TLS private keys, or transaction signing material.
+4. **Adaptive baseline (implemented):** an EWMA rate baseline scores repeated message/byte spikes. It is a statistical detector, not a trained neural network. The trained deep-learning inference stage remains a separate future milestone and must be advisory by default. Neither stage decides block validity, fork choice, transaction validity, or consensus.
 5. **Policy engine:** combines model output with deterministic evidence and configured thresholds. High-impact actions require corroboration; false positives must not permanently isolate honest peers.
 6. **Audit and recovery:** record bounded security events, reason codes, model version, policy action, and expiry. Support operator review, allowlist override, quarantine expiry, and rollback to deterministic-only mode.
 
@@ -120,4 +120,4 @@ The feature is not production-ready until:
 - benchmarks and evaluation metrics are published;
 - independent security review approves enforcement mode.
 
-**Current implementation status:** this document is a design specification only. Existing P2P guardrails remain the active defenses. No deep-learning runtime, trained weights, automatic model enforcement, or attacker-directed counterattack is introduced by this document.
+**Current implementation status:** deterministic P2P guardrails remain active. A bounded per-IP adaptive statistical detector is integrated into inbound P2P message handling. It scores repeated rate spikes and feeds corroborated anomalies into the existing expiring failure/quarantine policy; it does not permanently ban peers. This is not a deep-learning model: no trained weights or neural inference runtime are shipped. Deep-learning inference remains disabled until a reproducible training dataset, signed model artifact, resource-bounded runtime, shadow evaluation, and independent review are available. No attacker-directed counterattack is implemented.
