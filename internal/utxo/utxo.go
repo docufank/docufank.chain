@@ -10,10 +10,11 @@ import (
 
 // Transaction adalah transaksi UTXO.
 type Transaction struct {
-	Version  uint32     `json:"version"`
-	Coinbase bool       `json:"coinbase,omitempty"`
-	Inputs   []TxInput  `json:"inputs,omitempty"`
-	Outputs  []TxOutput `json:"outputs"`
+	Version    uint32     `json:"version"`
+	Coinbase   bool       `json:"coinbase,omitempty"`
+	ExtraNonce uint64     `json:"extra_nonce,omitempty"`
+	Inputs     []TxInput  `json:"inputs,omitempty"`
+	Outputs    []TxOutput `json:"outputs"`
 }
 
 // UTXOSet menyimpan seluruh output yang belum dibelanjakan.
