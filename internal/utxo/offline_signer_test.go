@@ -85,6 +85,14 @@ func TestOfflineSignerSignsAndImporterVerifies(t *testing.T) {
 	}
 }
 
+func TestOfflineSignerRejectsFutureDatedRequest(t *testing.T) {
+	request, set, w, now := offlineSignerFixture(t)
+	request.CreatedAt = now.Add(time.Minute)
+	if _, _, err := SignOfflineSigningRequest(request, set, w, now); err == nil {
+		t.Fatal("expected future-dated request rejection")
+	}
+}
+
 func TestOfflineSignerRejectsWalletWithoutInputOwnership(t *testing.T) {
 	request, set, _, now := offlineSignerFixture(t)
 	other, err := crypto.GenerateKeyPair()
