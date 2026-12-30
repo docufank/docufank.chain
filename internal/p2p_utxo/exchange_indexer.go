@@ -139,15 +139,23 @@ func (i *ExchangeIndexer) Sync(genesisHash string, blocks []utxoblock.BlockV2) e
 }
 
 func (i *ExchangeIndexer) matchesActiveChain(genesisHash string, blocks []utxoblock.BlockV2) bool {
-	if i.snapshot.Version != exchangeIndexVersion || i.snapshot.GenesisHash != genesisHash || len(i.snapshot.BlockHashes) != len(blocks) {
+	return i.MatchesTip(genesisHash, uint64(len(blocks)-1), blocks[len(blocks)-1].Hash)
+}
+
+// MatchesTip uses the cryptographic block-header chain commitment: an
+// identical active tip hash at an identical height and genesis identifies
+// the same ancestry, barring a hash collision.
+func (i *ExchangeIndexer) MatchesTip(genesisHash string, height uint64, tipHash string) bool {
+	if i == nil {
 		return false
 	}
-	for height := range blocks {
-		if i.snapshot.BlockHashes[height] != blocks[height].Hash {
-			return false
-		}
-	}
-	return true
+	i.mu.RLock()
+	defer i.mu.RUnlock()
+	return i.snapshot.Version == exchangeIndexVersion &&
+		i.snapshot.GenesisHash == genesisHash &&
+		uint64(len(i.snapshot.BlockHashes)) == height+1 &&
+		len(i.snapshot.BlockHashes) > 0 &&
+		i.snapshot.BlockHashes[len(i.snapshot.BlockHashes)-1] == tipHash
 }
 
 func (i *ExchangeIndexer) persist(snapshot exchangeIndexSnapshot) error {
