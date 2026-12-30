@@ -1,6 +1,6 @@
 # DOCUFANK Founder Vault Security Architecture
 
-Status: architecture and security requirements. This document is not a claim that a complete offline signer, multisignature wallet, hardware wallet, or production-grade mainnet is implemented.
+Status: architecture plus an initial offline-signing implementation. This is not a claim of audited production readiness, multisignature wallet support, hardware-wallet support, or production-grade mainnet security.
 
 ## Security objective
 
@@ -59,7 +59,7 @@ Encryption alone does not protect a wallet from malware running on the device wh
 
 ### 3. Transaction approval and signing
 
-Before any signing implementation is considered usable, it must:
+The current offline signer implements the following controls, but remains an unaudited prototype:
 - Parse a bounded, versioned, strict request; reject duplicate JSON keys, unknown fields, trailing data, expired requests, wrong network, duplicate inputs, and pre-signed inputs.
 - Authenticate every previous output against the independently verified offline UTXO view, not online-node claims.
 - Calculate input total, output total, and fee with overflow-safe arithmetic.
@@ -68,7 +68,7 @@ Before any signing implementation is considered usable, it must:
 - Sign only inputs owned by accounts in the unlocked encrypted wallet.
 - Verify the resulting signatures against the same trusted UTXO view before export.
 - Export only the signed transaction and request digest; never export wallet metadata or key material.
-- Revalidate the signed transaction against the current online node UTXO set before mempool admission. Reject stale or spent inputs.
+- The online importer checks the request checkpoint against the active local chain, replays current UTXO state, validates the signed transaction, and relays it to ready V2 peers. It rejects stale/spent inputs. The current P2P protocol does not acknowledge remote mempool acceptance.
 
 ### 4. Transfer protocol
 
@@ -89,22 +89,24 @@ Before any signing implementation is considered usable, it must:
 
 ## Implementation status
 
-Already present on the offline-signing development branch:
+Implemented on the offline-signing development branch:
 - Encrypted wallet storage and integrity validation.
 - Secret-file ignore rules and secret scanning automation.
 - Strict unsigned V2 request envelope and structural validation.
-- Read-only previous-output claim validation against a separately supplied UTXO set.
+- Previous-output claims authenticated against a separately supplied UTXO view.
 - Full-history offline snapshot replay with an independently supplied checkpoint.
-- CLI commands to export and verify snapshots.
+- Offline signer command with explicit typed approval, encrypted-wallet unlock on the signer, ownership checks, transaction display, signature self-verification, and signed-only output.
+- Signed response envelope bound to the original request digest, strict JSON decoding, unchanged input/output checks, and current-UTXO signature validation.
+- Online import command that checks the request checkpoint against the active local chain, validates against current UTXOs, and relays to ready V2 peers.
 
-Not yet complete and therefore not authorized for real-money use:
-- End-to-end offline signer command with interactive transaction approval.
-- Signed-response envelope and online import/mempool admission workflow.
-- A reviewed, repeatable process for provisioning and authenticating checkpoint anchors.
+Still incomplete and not authorized for real-money use:
+- Remote peer acceptance acknowledgement and durable mempool delivery semantics.
+- Reviewed, repeatable provisioning and authentication of checkpoint anchors.
 - A formal founder proof-of-control challenge workflow.
-- Hardware-wallet or multisignature integration.
+- Hardware-wallet or threshold/multisignature integration.
 - Independent third-party security review and production-strength consensus/finality.
+- Production cross-chain bridge, destination token contracts, and reserve monitoring.
 
 ## Release gate
 
-Do not describe Founder Vault as production-ready or use it to authorize valuable transfers until the missing items above are implemented, negative tests pass, CI is green, checkpoint provisioning is independently reviewed, and an external security review has been completed. No consensus changes are permitted in this V2 security project.
+Do not describe Founder Vault as production-ready or use it to authorize valuable transfers until the remaining items above are implemented, all negative tests pass, CI is green, checkpoint provisioning is independently reviewed, and an external security review has been completed. No consensus changes are permitted in this V2 security project.
