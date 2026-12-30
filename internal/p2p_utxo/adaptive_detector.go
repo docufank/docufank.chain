@@ -92,7 +92,7 @@ func (g *peerGuard) observeTraffic(ip string, messageBytes int) AnomalyObservati
 			}
 		}
 		if score >= 0.5 {
-			if a.highWindows < math.MaxUint8 {
+			if a.highWindows < ^uint8(0) {
 				a.highWindows++
 			}
 		} else if a.highWindows > 0 {
