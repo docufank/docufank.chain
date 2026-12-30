@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -229,6 +230,77 @@ func runV2Init(args []string) {
 }
 
 // runV2Balance membaca saldo dari UTXO database V2.
+// runV2ExportSnapshotV2 exports the fully replay-verified local V2 chain
+// into a portable file for transfer to an offline signing device.
+func runV2ExportSnapshotV2(args []string) {
+	if len(args) < 1 || strings.TrimSpace(args[0]) == "" {
+		fmt.Println("Usage: docufank export-snapshot-v2 <output-file> [database-path]")
+		return
+	}
+	databasePath := chainV2File
+	if len(args) > 1 && args[1] != "" {
+		databasePath = args[1]
+	}
+	db, _, err := storage.LoadV2Verified(databasePath, storage.ConsensusDifficultyRuleV2)
+	if err != nil {
+		fmt.Println("Gagal memverifikasi blockchain V2 sebelum ekspor:", err)
+		return
+	}
+	outputPath := args[0]
+	if err := storage.SaveOfflineSnapshotV2(outputPath, db, time.Now().UTC()); err != nil {
+		fmt.Println("Ekspor snapshot offline gagal:", err)
+		return
+	}
+	tip := db.Blocks[len(db.Blocks)-1]
+	fmt.Println("DOCUFANK V2 OFFLINE SNAPSHOT EXPORTED")
+	fmt.Println("File         :", outputPath)
+	fmt.Println("Network      :", storage.OfflineSnapshotV2NetworkID)
+	fmt.Println("Height       :", tip.Height)
+	fmt.Println("Trusted tip  :", tip.Hash)
+	fmt.Println("Genesis      :", db.GenesisHash)
+	fmt.Println("UTXO entries :", len(db.UTXOs))
+	fmt.Println("Catat height dan trusted tip melalui kanal tepercaya yang TERPISAH dari file snapshot.")
+	fmt.Println("Snapshot ini belum dipercaya oleh signer sampai anchor independen cocok.")
+}
+
+// runV2VerifySnapshotV2 verifies a transferred snapshot without network access.
+// The expected height/hash must be provisioned independently, not read from
+// the snapshot or copied from the same untrusted removable medium.
+func runV2VerifySnapshotV2(args []string) {
+	if len(args) != 3 || strings.TrimSpace(args[0]) == "" {
+		fmt.Println("Usage: docufank verify-snapshot-v2 <snapshot-file> <trusted-height> <trusted-block-hash>")
+		return
+	}
+	height, err := strconv.ParseUint(args[1], 10, 64)
+	if err != nil {
+		fmt.Println("Trusted height tidak valid:", err)
+		return
+	}
+	anchor := storage.SnapshotAnchorV2{
+		NetworkID: storage.OfflineSnapshotV2NetworkID,
+		Height:    height,
+		BlockHash: strings.ToLower(strings.TrimSpace(args[2])),
+	}
+	db, err := storage.LoadAndVerifyOfflineSnapshotV2(
+		args[0], anchor, storage.ConsensusDifficultyRuleV2, time.Now().UTC(),
+	)
+	if err != nil {
+		fmt.Println("SNAPSHOT DITOLAK:", err)
+		return
+	}
+	tip := db.Blocks[len(db.Blocks)-1]
+	fmt.Println("DOCUFANK V2 OFFLINE SNAPSHOT VERIFIED")
+	fmt.Println("Network      :", storage.OfflineSnapshotV2NetworkID)
+	fmt.Println("Height       :", tip.Height)
+	fmt.Println("Block hash   :", tip.Hash)
+	fmt.Println("Genesis      :", db.GenesisHash)
+	fmt.Println("UTXO entries :", len(db.UTXOs))
+	fmt.Println("Total issued :", db.TotalIssued, "duf")
+	fmt.Println("Mining issued:", db.TotalMiningIssued, "duf")
+	fmt.Println("Status       : VALID against independent anchor and full Genesis replay")
+	fmt.Println("Catatan      : offline snapshot tidak menjamin chain paling baru; anchor menentukan checkpoint tepercaya.")
+}
+
 func runV2Balance(args []string) {
 	if len(args) < 1 {
 		fmt.Println("Usage: docufank balance-v2 <address>")
