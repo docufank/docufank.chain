@@ -88,6 +88,8 @@ func main() {
 		runV2Node(os.Args[2:])
 	case "mine-v2":
 		runV2Mine(os.Args[2:])
+	case "serve-mining-api-v2":
+		runV2MiningAPI(os.Args[2:])
 	case "wallet":
 		handleWallet(os.Args[2:])
 
