@@ -20,8 +20,9 @@ import (
 // Bind behind TLS/mTLS and a rate-limited gateway; do not expose this handler
 // directly to the public Internet.
 type ExchangeAPI struct {
-	node  *Node
+	node *Node
 	token string
+	indexer *ExchangeIndexer
 }
 
 type exchangeChainInfo struct {
@@ -60,7 +61,18 @@ func NewExchangeAPIHandler(node *Node, token string) (http.Handler, error) {
 		return nil, errors.New("exchange API token must contain at least 32 characters")
 	}
 
-	api := &ExchangeAPI{node: node, token: token}
+	indexer, err := NewExchangeIndexer(node.path + ".exchange-index.json")
+	if err != nil {
+		return nil, err
+	}
+	api := &ExchangeAPI{node: node, token: token, indexer: indexer}
+	node.mu.RLock()
+	initialBlocks := append([]utxoblock.BlockV2(nil), node.db.Blocks...)
+	genesisHash := node.db.GenesisHash
+	node.mu.RUnlock()
+	if err := indexer.Sync(genesisHash, initialBlocks); err != nil {
+		return nil, err
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", api.health)
 	mux.HandleFunc("GET /v1/exchange/network", api.network)
@@ -172,32 +184,31 @@ func (a *ExchangeAPI) transaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.node.mu.RLock()
-	defer a.node.mu.RUnlock()
 	if a.node.db == nil || len(a.node.db.Blocks) == 0 {
+		a.node.mu.RUnlock()
 		writeExchangeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "chain unavailable"})
 		return
 	}
-	tip := uint64(len(a.node.db.Blocks) - 1)
-	for _, block := range a.node.db.Blocks {
-		for _, transaction := range block.Transactions {
-			id, idErr := transaction.ID()
-			if idErr != nil {
-				writeExchangeJSON(w, http.StatusInternalServerError, map[string]string{"error": "transaction index unavailable"})
-				return
-			}
-			if strings.EqualFold(id, txid) {
-				writeExchangeJSON(w, http.StatusOK, exchangeTransactionResponse{
-					TxID:          id,
-					Transaction:   transaction,
-					BlockHash:     block.Hash,
-					BlockHeight:   block.Height,
-					Confirmations: tip - block.Height + 1,
-				})
-				return
-			}
-		}
+	blocks := append([]utxoblock.BlockV2(nil), a.node.db.Blocks...)
+	genesisHash := a.node.db.GenesisHash
+	tip := uint64(len(blocks) - 1)
+	a.node.mu.RUnlock()
+	if err := a.indexer.Sync(genesisHash, blocks); err != nil {
+		writeExchangeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "transaction index unavailable"})
+		return
 	}
-	writeExchangeJSON(w, http.StatusNotFound, map[string]string{"error": "transaction not found in active chain"})
+	record, ok := a.indexer.Transaction(txid)
+	if !ok {
+		writeExchangeJSON(w, http.StatusNotFound, map[string]string{"error": "transaction not found in active chain"})
+		return
+	}
+	writeExchangeJSON(w, http.StatusOK, exchangeTransactionResponse{
+		TxID: txid,
+		Transaction: record.Transaction,
+		BlockHash: record.BlockHash,
+		BlockHeight: record.BlockHeight,
+		Confirmations: tip - record.BlockHeight + 1,
+	})
 }
 
 func (a *ExchangeAPI) addressUTXOs(w http.ResponseWriter, r *http.Request) {
@@ -210,20 +221,24 @@ func (a *ExchangeAPI) addressUTXOs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.node.mu.RLock()
-	defer a.node.mu.RUnlock()
-	if a.node.db == nil {
+	if a.node.db == nil || len(a.node.db.Blocks) == 0 {
+		a.node.mu.RUnlock()
 		writeExchangeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "chain unavailable"})
+		return
+	}
+	blocks := append([]utxoblock.BlockV2(nil), a.node.db.Blocks...)
+	genesisHash := a.node.db.GenesisHash
+	a.node.mu.RUnlock()
+	if err := a.indexer.Sync(genesisHash, blocks); err != nil {
+		writeExchangeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "address index unavailable"})
 		return
 	}
 	entries := make([]exchangeAddressUTXO, 0)
 	var total int64
-	for _, entry := range a.node.db.UTXOs {
-		if entry.Output.Address != address {
-			continue
-		}
-		entries = append(entries, exchangeAddressUTXO{OutPoint: entry.OutPoint, Output: entry.Output})
-		if entry.Output.Value > 0 && total <= int64(^uint64(0)>>1)-entry.Output.Value {
-			total += entry.Output.Value
+	for outpoint, output := range a.indexer.AddressUTXOs(address) {
+		entries = append(entries, exchangeAddressUTXO{OutPoint: outpoint, Output: output})
+		if output.Value > 0 && total <= int64(^uint64(0)>>1)-output.Value {
+			total += output.Value
 		} else {
 			writeExchangeJSON(w, http.StatusInternalServerError, map[string]string{"error": "address balance overflow"})
 			return
