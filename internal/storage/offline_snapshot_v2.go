@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/docufank/docufank.chain/internal/utxo"
-	"github.com/docufank/docufank.chain/internal/utxoblock"
 )
 
 const (
