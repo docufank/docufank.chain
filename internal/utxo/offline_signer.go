@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"io"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/docufank/docufank.chain/internal/crypto"
@@ -35,7 +35,7 @@ type OfflineSignedTransaction struct {
 	RequestDigest string                     `json:"request_digest"`
 	SignedAt      time.Time                  `json:"signed_at"`
 	Transaction   Transaction                `json:"transaction"`
-	Approvals     []OfflineSigningApproval   `json:"approvals"`
+	Approvals     []OfflineSigningApproval  `json:"approvals"`
 }
 
 // SignOfflineSigningRequest signs only inputs owned by accounts in the
