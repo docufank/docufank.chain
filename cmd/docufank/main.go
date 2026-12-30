@@ -161,6 +161,7 @@ func main() {
 			return
 		}
 		defer clearPassword(password)
+		defer clearWalletPrivateKeys(w)
 		acc, ok := w.ByAddress(fromAddr)
 		if !ok {
 			fmt.Println("Error: from address not in wallet")
@@ -303,6 +304,7 @@ func main() {
 					return
 				}
 				defer clearPassword(password)
+				defer clearWalletPrivateKeys(w)
 				// pakai akun pertama
 				if len(w.Accounts) == 0 {
 					fmt.Println("Error: wallet tidak memiliki akun.")
@@ -398,6 +400,7 @@ func handleWallet(args []string) {
 		return
 	}
 	defer clearPassword(password)
+	defer clearWalletPrivateKeys(w)
 
 	switch args[0] {
 	case "list":
