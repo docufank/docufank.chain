@@ -91,6 +91,13 @@ func TestOfflineSignerSignsAndImporterVerifies(t *testing.T) {
 	if decoded.RequestDigest != signed.RequestDigest {
 		t.Fatal("request digest changed")
 	}
+	if decoded.Transaction.Inputs[0].PublicKey != signed.Transaction.Inputs[0].PublicKey ||
+		decoded.Transaction.Inputs[0].Signature != signed.Transaction.Inputs[0].Signature {
+		t.Fatal("import validation did not preserve the signed input proof")
+	}
+	if signed.Transaction.Inputs[0].PublicKey == "" || signed.Transaction.Inputs[0].Signature == "" {
+		t.Fatal("import validation mutated the original signed transaction")
+	}
 	if set.Len() != 1 {
 		t.Fatal("verification unexpectedly mutated trusted UTXO state")
 	}
