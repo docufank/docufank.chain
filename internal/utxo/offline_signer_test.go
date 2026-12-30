@@ -59,6 +59,10 @@ func offlineSignerFixture(t *testing.T) (OfflineSigningRequest, *UTXOSet, *walle
 
 func TestOfflineSignerSignsAndImporterVerifies(t *testing.T) {
 	request, set, w, now := offlineSignerFixture(t)
+	originalDigest, err := request.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
 	signed, amounts, err := SignOfflineSigningRequest(request, set, w, now)
 	if err != nil {
 		t.Fatalf("sign offline request: %v", err)
@@ -68,6 +72,13 @@ func TestOfflineSignerSignsAndImporterVerifies(t *testing.T) {
 	}
 	if signed.Transaction.Inputs[0].Signature == "" || signed.Transaction.Inputs[0].PublicKey == "" {
 		t.Fatal("signer did not populate input proof")
+	}
+	afterSigningDigest, err := request.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterSigningDigest != originalDigest || request.Transaction.Inputs[0].Signature != "" {
+		t.Fatal("signer mutated the caller's unsigned request")
 	}
 	encoded, err := json.Marshal(signed)
 	if err != nil {
