@@ -174,23 +174,24 @@ func (w *Wallet) NewAccount(label string) (Account, error) {
 }
 
 func (w *Wallet) Import(label, privateHex string) (Account, error) {
+	return w.ImportBytes(label, []byte(privateHex))
+}
+
+// ImportBytes imports a private key from a mutable byte buffer.
+func (w *Wallet) ImportBytes(label string, privateHex []byte) (Account, error) {
 	if w == nil {
 		return Account{}, fmt.Errorf("wallet is nil")
 	}
 
-	kp, err := crypto.KeyPairFromPrivate(privateHex)
+	kp, err := crypto.KeyPairFromPrivateBytes(privateHex)
 	if err != nil {
 		return Account{}, err
 	}
 
 	addr := AddressFromPublic(kp.Public)
-
 	for _, a := range w.Accounts {
 		if a.Address == addr {
-			return Account{}, fmt.Errorf(
-				"account already exists: %s",
-				addr,
-			)
+			return Account{}, fmt.Errorf("account already exists: %s", addr)
 		}
 	}
 
@@ -200,9 +201,7 @@ func (w *Wallet) Import(label, privateHex string) (Account, error) {
 		Public:  kp.Public,
 		Private: kp.Private,
 	}
-
 	w.Accounts = append(w.Accounts, acc)
-
 	return acc, nil
 }
 
