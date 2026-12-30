@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"os"
 	"os/signal"
 	"strings"
@@ -27,6 +28,8 @@ type v2TransportOptions struct {
 	caFile   string
 	allowlistFile string
 	revokedFile   string
+	peerStoreFile string
+	dnsSeeds      []string
 }
 
 // parseV2TransportOptions removes optional TLS flags while preserving the
@@ -37,19 +40,19 @@ func parseV2TransportOptions(args []string) ([]string, v2TransportOptions, error
 	seen := make(map[string]struct{})
 	for i := 0; i < len(args); i++ {
 		option := args[i]
-		if option != "--tls-cert" && option != "--tls-key" && option != "--tls-ca" && option != "--tls-allowlist" && option != "--tls-revoked" {
+		if option != "--tls-cert" && option != "--tls-key" && option != "--tls-ca" && option != "--tls-allowlist" && option != "--tls-revoked" && option != "--peer-store" && option != "--dns-seed" {
 			if strings.HasPrefix(option, "--tls-") {
 				return nil, options, fmt.Errorf("unknown TLS option: %s", option)
 			}
 			positional = append(positional, option)
 			continue
 		}
-		if _, exists := seen[option]; exists {
+		if _, exists := seen[option]; exists && option != "--dns-seed" {
 			return nil, options, fmt.Errorf("duplicate TLS option: %s", option)
 		}
-		seen[option] = struct{}{}
+		if option != "--dns-seed" { seen[option] = struct{}{} }
 		if i+1 >= len(args) || strings.TrimSpace(args[i+1]) == "" {
-			return nil, options, fmt.Errorf("%s requires a file path", option)
+			return nil, options, fmt.Errorf("%s requires a value", option)
 		}
 		i++
 		switch option {
@@ -63,6 +66,10 @@ func parseV2TransportOptions(args []string) ([]string, v2TransportOptions, error
 			options.allowlistFile = args[i]
 		case "--tls-revoked":
 			options.revokedFile = args[i]
+		case "--peer-store":
+			options.peerStoreFile = args[i]
+		case "--dns-seed":
+			options.dnsSeeds = append(options.dnsSeeds, args[i])
 		}
 	}
 	count := 0
@@ -110,6 +117,54 @@ func readV2FingerprintFile(path string) ([]string, error) {
 		return nil, fmt.Errorf("read fingerprint file %q: %w", path, err)
 	}
 	return fingerprints, nil
+}
+
+// resolveV2DNSSeeds discovers peer endpoints from DNS SRV records. SRV
+// targets retain their hostnames so TLS certificate name verification remains
+// enabled instead of dialing an unverified IP address.
+func resolveV2DNSSeeds(domains []string) ([]string, error) {
+	seen := make(map[string]struct{})
+	var addresses []string
+	for _, domain := range domains {
+		domain = strings.TrimSuffix(strings.TrimSpace(domain), ".")
+		if domain == "" || strings.ContainsAny(domain, " /\\\\") {
+			return nil, fmt.Errorf("invalid DNS seed domain %q", domain)
+		}
+		_, records, err := net.LookupSRV("docufank", "tcp", domain)
+		if err != nil {
+			return nil, fmt.Errorf("resolve DNS seed %q: %w", domain, err)
+		}
+		for _, record := range records {
+			target := strings.TrimSuffix(record.Target, ".")
+			address := net.JoinHostPort(target, fmt.Sprint(record.Port))
+			if _, ok := seen[address]; !ok {
+				seen[address] = struct{}{}
+				addresses = append(addresses, address)
+			}
+			if len(addresses) > 128 {
+				return nil, errors.New("DNS seed result exceeds 128 peers")
+			}
+		}
+	}
+	return addresses, nil
+}
+
+func loadV2BootstrapPeers(node *p2p_utxo.Node, options v2TransportOptions) error {
+	if options.peerStoreFile != "" {
+		if err := node.LoadPeerStore(options.peerStoreFile); err != nil {
+			return err
+		}
+	}
+	dnsPeers, err := resolveV2DNSSeeds(options.dnsSeeds)
+	if err != nil {
+		return err
+	}
+	for _, address := range dnsPeers {
+		if err := node.AddSeed(address); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func configureV2Transport(node *p2p_utxo.Node, options v2TransportOptions) error {
@@ -256,6 +311,7 @@ func runV2Mine(args []string) {
 		fmt.Println("Gagal membuka listener P2P V2:", err)
 		return
 	}
+	if err := loadV2BootstrapPeers(node, transport); err != nil { fmt.Println("Bootstrap peer gagal dimuat:", err); return }
 	if len(args) > 3 && strings.TrimSpace(args[3]) != "" {
 		for _, seed := range strings.Split(args[3], ",") {
 			seed = strings.TrimSpace(seed)
@@ -284,6 +340,7 @@ func runV2Mine(args []string) {
 	fmt.Println("Difficulty   :", block.Difficulty)
 	fmt.Println("Peers ready  :", node.Peers())
 	fmt.Println("Database     :", databasePath)
+	if transport.peerStoreFile != "" { if err := node.SavePeerStore(transport.peerStoreFile); err != nil { fmt.Println("Gagal menyimpan peer store:", err) } }
 	if node.Peers() == 0 {
 		fmt.Println("PERINGATAN: blok tersimpan lokal; belum ada peer siap untuk menerima relay.")
 	}
@@ -331,6 +388,7 @@ func runV2Node(args []string) {
 		fmt.Println("Gagal membuka listener P2P V2:", err)
 		return
 	}
+	if err := loadV2BootstrapPeers(node, transport); err != nil { fmt.Println("Bootstrap peer gagal dimuat:", err); return }
 
 	if len(args) > 1 && strings.TrimSpace(args[1]) != "" {
 		for _, seed := range strings.Split(args[1], ",") {
@@ -351,10 +409,12 @@ func runV2Node(args []string) {
 	fmt.Println("Genesis hash   :", db.GenesisHash)
 	fmt.Println("Block height   :", node.Height())
 	fmt.Println("Known peers    :", node.Peers())
+	if transport.peerStoreFile != "" { fmt.Println("Peer store     :", transport.peerStoreFile) }
 	fmt.Println("Tekan Ctrl+C untuk menghentikan node.")
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	<-ctx.Done()
+	if transport.peerStoreFile != "" { if err := node.SavePeerStore(transport.peerStoreFile); err != nil { fmt.Println("Gagal menyimpan peer store:", err) } }
 	fmt.Println("Menghentikan node P2P V2...")
 }
