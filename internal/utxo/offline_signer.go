@@ -79,7 +79,7 @@ func SignOfflineSigningRequest(
 		account.Private = ""
 	}
 
-	if _, err := trustedUTXOs.ValidateTransaction(transaction); err != nil {
+	if _, err := ValidateTransaction(trustedUTXOs, transaction); err != nil {
 		return result, OfflineSigningAmounts{}, fmt.Errorf("self-verify signed transaction: %w", err)
 	}
 	txID, err := transaction.ID()
@@ -178,7 +178,7 @@ func DecodeOfflineSignedTransaction(
 	if trustedUTXOs == nil {
 		return signed, errors.New("current trusted UTXO view is required")
 	}
-	if _, err := trustedUTXOs.ValidateTransaction(signed.Transaction); err != nil {
+	if _, err := ValidateTransaction(trustedUTXOs, signed.Transaction); err != nil {
 		return signed, fmt.Errorf("signed transaction validation failed: %w", err)
 	}
 	if len(signed.Approvals) != len(signed.Transaction.Inputs) {
