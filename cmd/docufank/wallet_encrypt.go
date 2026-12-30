@@ -71,6 +71,8 @@ func encryptLegacyWallet() {
 		return
 	}
 
+	defer clearWalletPrivateKeys(verified)
+
 	if len(verified.Accounts) != len(w.Accounts) {
 		fmt.Println("Error: jumlah akun hasil verifikasi tidak cocok.")
 		fmt.Println("Jangan hapus wallet lama.")
@@ -210,6 +212,7 @@ func handleWalletCreateOrImport(args []string) {
 		created = true
 	}
 	defer clearPassword(password)
+	defer clearWalletPrivateKeys(w)
 
 	var account wallet.Account
 	var err error
@@ -247,6 +250,7 @@ func handleWalletCreateOrImport(args []string) {
 	fmt.Printf("Address: %s\n", account.Address)
 	fmt.Printf("Public:  %s\n", account.Public)
 	fmt.Println("Wallet tersimpan dalam format terenkripsi.")
+	account.Private = ""
 }
 
 // clearWalletPrivateKeys drops references to private-key strings held by a
