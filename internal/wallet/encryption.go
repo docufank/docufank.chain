@@ -62,7 +62,9 @@ func validateWallet(w *Wallet) error {
 
 		seen[account.Address] = true
 
-		kp, err := walletcrypto.KeyPairFromPrivate(account.Private)
+		privateBytes := []byte(account.Private)
+		kp, err := walletcrypto.KeyPairFromPrivateBytes(privateBytes)
+		wipeBytes(privateBytes)
 		if err != nil {
 			return fmt.Errorf("account %d: invalid private key: %w", i, err)
 		}
