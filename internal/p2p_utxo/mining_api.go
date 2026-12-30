@@ -25,6 +25,7 @@ const (
 type miningJob struct {
 	block     utxoblock.BlockV2
 	expiresAt time.Time
+	submitting bool
 }
 type MiningAPI struct {
 	node  *Node
@@ -141,27 +142,47 @@ func (a *MiningAPI) submit(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	a.pruneJobsLocked(now)
 	job, ok := a.jobs[req.JobID]
-	if ok {
-		delete(a.jobs, req.JobID)
-	}
-	a.mu.Unlock()
 	if !ok || !now.Before(job.expiresAt) {
+		a.mu.Unlock()
 		http.Error(w, "unknown or expired mining job", http.StatusGone)
 		return
 	}
+	if job.submitting {
+		a.mu.Unlock()
+		http.Error(w, "mining job submission is already in progress", http.StatusConflict)
+		return
+	}
+	job.submitting = true
+	a.jobs[req.JobID] = job
+	a.mu.Unlock()
+
 	candidate := job.block
 	candidate.Nonce = req.Nonce
 	candidate.Hash = strings.ToLower(req.Hash)
 	if err := candidate.ValidateProofOfWork(); err != nil {
+		a.releaseMiningJob(req.JobID)
 		http.Error(w, "proof of work rejected: "+err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
 	if err := a.node.SubmitMiningSolution(candidate); err != nil {
+		a.releaseMiningJob(req.JobID)
 		http.Error(w, "block rejected: "+err.Error(), http.StatusConflict)
 		return
 	}
+	a.mu.Lock()
+	delete(a.jobs, req.JobID)
+	a.mu.Unlock()
 	writeMiningJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "height": candidate.Height, "hash": candidate.Hash})
 }
+func (a *MiningAPI) releaseMiningJob(id string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if job, ok := a.jobs[id]; ok {
+		job.submitting = false
+		a.jobs[id] = job
+	}
+}
+
 func (a *MiningAPI) pruneJobsLocked(now time.Time) {
 	for id, job := range a.jobs {
 		if !now.Before(job.expiresAt) {
