@@ -77,3 +77,6 @@ private_keys/
 *.mnemonic
 *.privkey
 *.privatekey
+
+# Timestamped encrypted wallet backups
+wallet.encrypted*.json.bak-*
