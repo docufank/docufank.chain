@@ -24,9 +24,9 @@ import (
 )
 
 type miningTemplateResponse struct {
-	JobID     string              `json:"job_id"`
-	ExpiresAt time.Time           `json:"expires_at"`
-	NetworkID string              `json:"network_id"`
+	JobID     string            `json:"job_id"`
+	ExpiresAt time.Time         `json:"expires_at"`
+	NetworkID string            `json:"network_id"`
 	Template  utxoblock.BlockV2 `json:"template"`
 }
 
