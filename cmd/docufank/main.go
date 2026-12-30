@@ -167,6 +167,7 @@ func main() {
 			fmt.Println("Error: from address not in wallet")
 			return
 		}
+		defer func() { acc.Private = "" }()
 		c := loadChain()
 		st := buildState(c)
 		m := loadMempool()
@@ -186,6 +187,7 @@ func main() {
 			fmt.Println("Error:", err)
 			return
 		}
+		acc.Private = ""
 		if err := m.Add(t, st); err != nil {
 			fmt.Println("Error:", err)
 			return
@@ -312,6 +314,7 @@ func main() {
 				}
 				acc := w.Accounts[0]
 				b, err := c.AddSigned(h, acc.Private, difficulty)
+				acc.Private = ""
 				if err != nil {
 					fmt.Println("Error:", err)
 					return
