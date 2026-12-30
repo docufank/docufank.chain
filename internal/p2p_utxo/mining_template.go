@@ -82,5 +82,15 @@ func (n *Node) SubmitMiningSolution(candidate utxoblock.BlockV2) error {
  if candidate.Height != expectedHeight || candidate.PreviousHash != expectedPrevious {
   return errors.New("mining solution is stale: chain tip changed after the template was issued")
  }
- return n.acceptBlock(nil, candidate)
+ if err := n.acceptBlock(nil, candidate); err != nil {
+  return err
+ }
+ n.mu.RLock()
+ defer n.mu.RUnlock()
+ for _, accepted := range n.db.Blocks {
+  if accepted.Hash == candidate.Hash {
+   return nil
+  }
+ }
+ return errors.New("mining solution was not activated on the local chain")
 }
