@@ -23,8 +23,8 @@ const (
 )
 
 type miningJob struct {
-	block     utxoblock.BlockV2
-	expiresAt time.Time
+	block      utxoblock.BlockV2
+	expiresAt  time.Time
 	submitting bool
 }
 type MiningAPI struct {
