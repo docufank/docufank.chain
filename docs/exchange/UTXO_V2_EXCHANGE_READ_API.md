@@ -52,8 +52,10 @@ exchange crediting logic must therefore be reorg-aware and idempotent.
 
 - The current transaction and address lookups scan block/UTXO data. They are
   correctness-oriented prototypes, not indexed high-volume queries.
-- A persistent, rebuildable transaction/address indexer is still required.
-  It must track block hashes, rollback on reorg, and resume from a durable cursor.
+- A persistent transaction/address indexer is now implemented as a sidecar JSON index.
+  See `UTXO_V2_EXCHANGE_INDEXER.md` for its rebuild and reorganization behavior.
+  It currently rebuilds the full index when the active tip changes; incremental
+  journal-based updates are still required for large production chains.
 - The handler itself does not start an HTTP listener, configure TLS, enforce
   mTLS, provide rate limiting, or perform DDoS protection. Those controls must
   be supplied by the deployment gateway before any network exposure.
