@@ -23,8 +23,7 @@ func encryptLegacyWallet() {
 	}
 
 	// Jangan pernah menimpa wallet terenkripsi yang sudah ada.
-	encryptedInfo, err := os.Lstat(encryptedWalletFile)
-	if err == nil {
+	if _, err := os.Lstat(encryptedWalletFile); err == nil {
 		fmt.Println("Error: wallet terenkripsi sudah ada.")
 		fmt.Println("File tidak diubah.")
 		return
@@ -32,7 +31,6 @@ func encryptLegacyWallet() {
 		fmt.Println("Error memeriksa wallet terenkripsi:", err)
 		return
 	}
-	_ = encryptedInfo
 
 	// Baca wallet lama.
 	w, err := wallet.Load(walletFile)
@@ -79,10 +77,10 @@ func encryptLegacyWallet() {
 		return
 	}
 
-	for i, account := range w.Accounts {
-		if verified.Accounts[i].Address != account.Address ||
-			verified.Accounts[i].Public != account.Public ||
-			verified.Accounts[i].Private != account.Private {
+	for i := range w.Accounts {
+		if verified.Accounts[i].Address != w.Accounts[i].Address ||
+			verified.Accounts[i].Public != w.Accounts[i].Public ||
+			verified.Accounts[i].Private != w.Accounts[i].Private {
 			fmt.Println("Error: data akun hasil verifikasi tidak cocok.")
 			fmt.Println("Jangan hapus wallet lama.")
 			return
