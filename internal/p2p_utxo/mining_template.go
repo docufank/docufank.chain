@@ -70,5 +70,17 @@ func (n *Node) BuildMiningTemplate(ctx context.Context, minerAddress string) (*u
 // full-chain consensus validation, persistence, and peer relay path.
 func (n *Node) SubmitMiningSolution(candidate utxoblock.BlockV2) error {
  if err := candidate.ValidateProofOfWork(); err != nil { return fmt.Errorf("invalid mining solution: %w", err) }
+ n.mu.RLock()
+ if n.db == nil || len(n.db.Blocks) == 0 {
+  n.mu.RUnlock()
+  return errors.New("local V2 chain is unavailable")
+ }
+ tip := n.db.Blocks[len(n.db.Blocks)-1]
+ expectedHeight := tip.Height + 1
+ expectedPrevious := tip.Hash
+ n.mu.RUnlock()
+ if candidate.Height != expectedHeight || candidate.PreviousHash != expectedPrevious {
+  return errors.New("mining solution is stale: chain tip changed after the template was issued")
+ }
  return n.acceptBlock(nil, candidate)
 }
