@@ -395,7 +395,7 @@ func handleWallet(args []string) {
 			return
 		}
 		for _, a := range w.Accounts {
-			fmt.Printf("%s label=%q public=%s\\n", a.Address, a.Label, a.Public)
+			fmt.Printf("%s label=%q public=%s\n", a.Address, a.Label, a.Public)
 		}
 	case "show":
 		if len(args) < 2 {
@@ -407,7 +407,7 @@ func handleWallet(args []string) {
 			fmt.Println("Address not found")
 			return
 		}
-		fmt.Printf("Address: %s\\nLabel: %s\\nPublic: %s\\n", acc.Address, acc.Label, acc.Public)
+		fmt.Printf("Address: %s\nLabel: %s\nPublic: %s\n", acc.Address, acc.Label, acc.Public)
 	case "scan":
 		c, err := storage.Load(chainFile)
 		if err != nil {
@@ -424,20 +424,20 @@ func handleWallet(args []string) {
 		fmt.Println("DOCUFANK WALLET SCAN")
 		fmt.Println("==============================")
 		for _, account := range result.Accounts {
-			fmt.Printf("\\nLabel       : %s\\n", account.Label)
-			fmt.Printf("Address     : %s\\n", account.Address)
-			fmt.Printf("Balance     : %d DOCU\\n", account.Balance)
-			fmt.Printf("Nonce       : %d\\n", account.Nonce)
-			fmt.Printf("Transactions: %d\\n", len(account.Transactions))
+			fmt.Printf("\nLabel       : %s\n", account.Label)
+			fmt.Printf("Address     : %s\n", account.Address)
+			fmt.Printf("Balance     : %d DOCU\n", account.Balance)
+			fmt.Printf("Nonce       : %d\n", account.Nonce)
+			fmt.Printf("Transactions: %d\n", len(account.Transactions))
 			for _, record := range account.Transactions {
-				fmt.Printf("  Block #%d | %s | %d DOCU | %s -> %s\\n",
+				fmt.Printf("  Block #%d | %s | %d DOCU | %s -> %s\n",
 					record.BlockHeight, record.Direction, record.Transaction.Amount,
 					record.Transaction.From, record.Transaction.To)
 			}
 		}
-		fmt.Println("\\n==============================")
-		fmt.Printf("Total Balance : %d DOCU\\n", result.TotalBalance)
-		fmt.Printf("Block Height  : %d\\n", result.BlockHeight)
+		fmt.Println("\n==============================")
+		fmt.Printf("Total Balance : %d DOCU\n", result.TotalBalance)
+		fmt.Printf("Block Height  : %d\n", result.BlockHeight)
 		fmt.Println("Scan completed successfully.")
 	default:
 		fmt.Println("Unknown wallet command")
