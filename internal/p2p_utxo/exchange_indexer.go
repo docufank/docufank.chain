@@ -139,7 +139,11 @@ func (i *ExchangeIndexer) Sync(genesisHash string, blocks []utxoblock.BlockV2) e
 }
 
 func (i *ExchangeIndexer) matchesActiveChain(genesisHash string, blocks []utxoblock.BlockV2) bool {
-	return i.MatchesTip(genesisHash, uint64(len(blocks)-1), blocks[len(blocks)-1].Hash)
+	return i.snapshot.Version == exchangeIndexVersion &&
+		i.snapshot.GenesisHash == genesisHash &&
+		uint64(len(i.snapshot.BlockHashes)) == uint64(len(blocks)) &&
+		len(i.snapshot.BlockHashes) > 0 &&
+		i.snapshot.BlockHashes[len(i.snapshot.BlockHashes)-1] == blocks[len(blocks)-1].Hash
 }
 
 // MatchesTip uses the cryptographic block-header chain commitment: an
