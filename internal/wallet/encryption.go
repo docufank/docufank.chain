@@ -234,7 +234,6 @@ func Decrypt(data, password []byte) (*Wallet, error) {
 	return &w, nil
 }
 
-
 // wipeBytes overwrites temporary sensitive byte buffers before they are released.
 func wipeBytes(value []byte) {
 	for i := range value {
