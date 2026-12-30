@@ -64,6 +64,10 @@ func SignOfflineSigningRequest(
 	}
 
 	transaction := request.Transaction
+	// The transaction contains slices. Copy them before signing so this function
+	// cannot mutate the caller's unsigned request or invalidate its digest.
+	transaction.Inputs = append([]TxInput(nil), request.Transaction.Inputs...)
+	transaction.Outputs = append([]TxOutput(nil), request.Transaction.Outputs...)
 	for index, input := range transaction.Inputs {
 		previous, exists := trustedUTXOs.Get(input.PreviousOutPoint)
 		if !exists {
