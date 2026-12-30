@@ -197,6 +197,11 @@ func DecodeOfflineSignedTransaction(
 	}
 
 	unsignedShape := signed.Transaction
+	// Inputs are a slice. Copy it before clearing signature fields for the
+	// unsigned-shape comparison; otherwise this comparison erases the proofs
+	// from signed.Transaction before cryptographic validation below.
+	unsignedShape.Inputs = append([]TxInput(nil), signed.Transaction.Inputs...)
+	unsignedShape.Outputs = append([]TxOutput(nil), signed.Transaction.Outputs...)
 	for i := range unsignedShape.Inputs {
 		unsignedShape.Inputs[i].PublicKey = ""
 		unsignedShape.Inputs[i].Signature = ""
