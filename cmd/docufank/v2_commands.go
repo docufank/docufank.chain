@@ -47,10 +47,10 @@ func parseV2TransportOptions(args []string) ([]string, v2TransportOptions, error
 			positional = append(positional, option)
 			continue
 		}
-		if _, exists := seen[option]; exists {
+		if _, exists := seen[option]; exists && option != "--dns-seed" {
 			return nil, options, fmt.Errorf("duplicate TLS option: %s", option)
 		}
-		seen[option] = struct{}{}
+		if option != "--dns-seed" { seen[option] = struct{}{} }
 		if i+1 >= len(args) || strings.TrimSpace(args[i+1]) == "" {
 			return nil, options, fmt.Errorf("%s requires a value", option)
 		}
