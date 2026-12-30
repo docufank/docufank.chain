@@ -13,9 +13,9 @@ import (
 const base58Alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
 var (
-	errBase58Empty  = errors.New("base58 value is empty")
-	errBase58Char   = errors.New("base58 contains an invalid character")
-	errBase58Check  = errors.New("base58check checksum mismatch")
+	errBase58Empty = errors.New("base58 value is empty")
+	errBase58Char  = errors.New("base58 contains an invalid character")
+	errBase58Check = errors.New("base58check checksum mismatch")
 )
 
 // EncodeBase58Check implements the version || payload || first-four-bytes
