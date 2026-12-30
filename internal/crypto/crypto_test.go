@@ -49,3 +49,19 @@ func TestVerifyFailsForInvalidHex(t *testing.T) {
 		t.Fatal("verify should fail for invalid hex")
 	}
 }
+
+
+func TestKeyPairFromPrivateBytes(t *testing.T) {
+	original, err := GenerateKeyPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := []byte(original.Private)
+	imported, err := KeyPairFromPrivateBytes(input)
+	if err != nil {
+		t.Fatalf("import private key bytes: %v", err)
+	}
+	if imported.Private != original.Private || imported.Public != original.Public {
+		t.Fatal("imported key pair does not match original")
+	}
+}
