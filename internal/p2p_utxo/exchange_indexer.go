@@ -17,15 +17,15 @@ const exchangeIndexVersion uint32 = 1
 
 type indexedTransaction struct {
 	Transaction utxo.Transaction `json:"transaction"`
-	BlockHash string `json:"block_hash"`
-	BlockHeight uint64 `json:"block_height"`
+	BlockHash   string           `json:"block_hash"`
+	BlockHeight uint64           `json:"block_height"`
 }
 
 type exchangeIndexSnapshot struct {
-	Version uint32 `json:"version"`
-	GenesisHash string `json:"genesis_hash"`
-	BlockHashes []string `json:"block_hashes"`
-	Transactions map[string]indexedTransaction `json:"transactions"`
+	Version      uint32                                     `json:"version"`
+	GenesisHash  string                                     `json:"genesis_hash"`
+	BlockHashes  []string                                   `json:"block_hashes"`
+	Transactions map[string]indexedTransaction              `json:"transactions"`
 	AddressUTXOs map[string]map[utxo.OutPoint]utxo.TxOutput `json:"address_utxos"`
 }
 
@@ -33,8 +33,8 @@ type exchangeIndexSnapshot struct {
 // chain. If any indexed block hash changes, it rebuilds from genesis. This
 // deliberately favors correctness over incremental reorg performance.
 type ExchangeIndexer struct {
-	mu sync.RWMutex
-	path string
+	mu       sync.RWMutex
+	path     string
 	snapshot exchangeIndexSnapshot
 }
 
@@ -42,7 +42,7 @@ func NewExchangeIndexer(path string) (*ExchangeIndexer, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, errors.New("exchange index path is empty")
 	}
-	indexer := &ExchangeIndexer{path:path}
+	indexer := &ExchangeIndexer{path: path}
 	data, err := os.ReadFile(path)
 	if err == nil {
 		var snapshot exchangeIndexSnapshot
@@ -59,30 +59,46 @@ func NewExchangeIndexer(path string) (*ExchangeIndexer, error) {
 // already-validated active chain. A persisted index is never trusted unless
 // every indexed block hash matches the current active chain prefix.
 func (i *ExchangeIndexer) Sync(genesisHash string, blocks []utxoblock.BlockV2) error {
-	if i == nil { return errors.New("exchange indexer is nil") }
-	if len(blocks) == 0 { return errors.New("cannot index an empty chain") }
-	if blocks[0].Hash != genesisHash { return errors.New("exchange index genesis mismatch") }
+	if i == nil {
+		return errors.New("exchange indexer is nil")
+	}
+	if len(blocks) == 0 {
+		return errors.New("cannot index an empty chain")
+	}
+	if blocks[0].Hash != genesisHash {
+		return errors.New("exchange index genesis mismatch")
+	}
 
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	if i.matchesActiveChain(genesisHash, blocks) { return nil }
+	if i.matchesActiveChain(genesisHash, blocks) {
+		return nil
+	}
 
 	next := exchangeIndexSnapshot{
-		Version: exchangeIndexVersion,
-		GenesisHash: genesisHash,
-		BlockHashes: make([]string, 0, len(blocks)),
+		Version:      exchangeIndexVersion,
+		GenesisHash:  genesisHash,
+		BlockHashes:  make([]string, 0, len(blocks)),
 		Transactions: make(map[string]indexedTransaction),
 		AddressUTXOs: make(map[string]map[utxo.OutPoint]utxo.TxOutput),
 	}
 	for height, block := range blocks {
-		if uint64(height) != block.Height { return fmt.Errorf("non-contiguous block height at %d", height) }
-		if height > 0 && block.PreviousHash != blocks[height-1].Hash { return fmt.Errorf("broken active-chain link at height %d", height) }
+		if uint64(height) != block.Height {
+			return fmt.Errorf("non-contiguous block height at %d", height)
+		}
+		if height > 0 && block.PreviousHash != blocks[height-1].Hash {
+			return fmt.Errorf("broken active-chain link at height %d", height)
+		}
 		next.BlockHashes = append(next.BlockHashes, block.Hash)
 		for _, tx := range block.Transactions {
 			txid, err := tx.ID()
-			if err != nil { return fmt.Errorf("calculate transaction ID at height %d: %w", height, err) }
+			if err != nil {
+				return fmt.Errorf("calculate transaction ID at height %d: %w", height, err)
+			}
 			txid = strings.ToLower(txid)
-			if _, exists := next.Transactions[txid]; exists { return fmt.Errorf("duplicate transaction ID %s", txid) }
+			if _, exists := next.Transactions[txid]; exists {
+				return fmt.Errorf("duplicate transaction ID %s", txid)
+			}
 
 			if !tx.Coinbase {
 				for _, input := range tx.Inputs {
@@ -92,63 +108,96 @@ func (i *ExchangeIndexer) Sync(genesisHash string, blocks []utxoblock.BlockV2) e
 					}
 					output := previousTx.Transaction.Outputs[input.PreviousOutPoint.Index]
 					addressSet := next.AddressUTXOs[output.Address]
-					if addressSet == nil { return fmt.Errorf("spent output %s is missing from address index", previous) }
+					if addressSet == nil {
+						return fmt.Errorf("spent output %s is missing from address index", previous)
+					}
 					delete(addressSet, input.PreviousOutPoint)
 				}
 			}
 
-			next.Transactions[txid] = indexedTransaction{Transaction:tx, BlockHash:block.Hash, BlockHeight:block.Height}
+			next.Transactions[txid] = indexedTransaction{Transaction: tx, BlockHash: block.Hash, BlockHeight: block.Height}
 			for outputIndex, output := range tx.Outputs {
-				outpoint := utxo.OutPoint{TxID:txid, Index:uint32(outputIndex)}
+				outpoint := utxo.OutPoint{TxID: txid, Index: uint32(outputIndex)}
 				addressSet := next.AddressUTXOs[output.Address]
 				if addressSet == nil {
 					addressSet = make(map[utxo.OutPoint]utxo.TxOutput)
 					next.AddressUTXOs[output.Address] = addressSet
 				}
-				if _, exists := addressSet[outpoint]; exists { return fmt.Errorf("duplicate output %s:%d", txid, outputIndex) }
+				if _, exists := addressSet[outpoint]; exists {
+					return fmt.Errorf("duplicate output %s:%d", txid, outputIndex)
+				}
 				addressSet[outpoint] = output
 			}
 		}
 	}
-	if err := i.persist(next); err != nil { return err }
+	if err := i.persist(next); err != nil {
+		return err
+	}
 	i.snapshot = next
 	return nil
 }
 
 func (i *ExchangeIndexer) matchesActiveChain(genesisHash string, blocks []utxoblock.BlockV2) bool {
-	if i.snapshot.Version != exchangeIndexVersion || i.snapshot.GenesisHash != genesisHash || len(i.snapshot.BlockHashes) != len(blocks) { return false }
+	if i.snapshot.Version != exchangeIndexVersion || i.snapshot.GenesisHash != genesisHash || len(i.snapshot.BlockHashes) != len(blocks) {
+		return false
+	}
 	for height := range blocks {
-		if i.snapshot.BlockHashes[height] != blocks[height].Hash { return false }
+		if i.snapshot.BlockHashes[height] != blocks[height].Hash {
+			return false
+		}
 	}
 	return true
 }
 
 func (i *ExchangeIndexer) persist(snapshot exchangeIndexSnapshot) error {
 	data, err := json.Marshal(snapshot)
-	if err != nil { return fmt.Errorf("encode exchange index: %w", err) }
+	if err != nil {
+		return fmt.Errorf("encode exchange index: %w", err)
+	}
 	dir := filepath.Dir(i.path)
-	if err := os.MkdirAll(dir, 0700); err != nil { return fmt.Errorf("create exchange index directory: %w", err) }
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return fmt.Errorf("create exchange index directory: %w", err)
+	}
 	temp, err := os.CreateTemp(dir, filepath.Base(i.path)+".tmp-*")
-	if err != nil { return fmt.Errorf("create exchange index temporary file: %w", err) }
+	if err != nil {
+		return fmt.Errorf("create exchange index temporary file: %w", err)
+	}
 	tempPath := temp.Name()
 	defer os.Remove(tempPath)
-	if err := temp.Chmod(0600); err != nil { _ = temp.Close(); return err }
-	if _, err := temp.Write(data); err != nil { _ = temp.Close(); return err }
-	if err := temp.Sync(); err != nil { _ = temp.Close(); return err }
-	if err := temp.Close(); err != nil { return err }
-	if err := os.Rename(tempPath, i.path); err != nil { return fmt.Errorf("replace exchange index: %w", err) }
+	if err := temp.Chmod(0600); err != nil {
+		_ = temp.Close()
+		return err
+	}
+	if _, err := temp.Write(data); err != nil {
+		_ = temp.Close()
+		return err
+	}
+	if err := temp.Sync(); err != nil {
+		_ = temp.Close()
+		return err
+	}
+	if err := temp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tempPath, i.path); err != nil {
+		return fmt.Errorf("replace exchange index: %w", err)
+	}
 	return nil
 }
 
 func (i *ExchangeIndexer) Transaction(txid string) (indexedTransaction, bool) {
-	i.mu.RLock(); defer i.mu.RUnlock()
+	i.mu.RLock()
+	defer i.mu.RUnlock()
 	record, ok := i.snapshot.Transactions[strings.ToLower(txid)]
 	return record, ok
 }
 
 func (i *ExchangeIndexer) AddressUTXOs(address string) map[utxo.OutPoint]utxo.TxOutput {
-	i.mu.RLock(); defer i.mu.RUnlock()
+	i.mu.RLock()
+	defer i.mu.RUnlock()
 	result := make(map[utxo.OutPoint]utxo.TxOutput)
-	for outpoint, output := range i.snapshot.AddressUTXOs[address] { result[outpoint] = output }
+	for outpoint, output := range i.snapshot.AddressUTXOs[address] {
+		result[outpoint] = output
+	}
 	return result
 }

@@ -20,8 +20,8 @@ import (
 // Bind behind TLS/mTLS and a rate-limited gateway; do not expose this handler
 // directly to the public Internet.
 type ExchangeAPI struct {
-	node *Node
-	token string
+	node    *Node
+	token   string
 	indexer *ExchangeIndexer
 }
 
@@ -203,10 +203,10 @@ func (a *ExchangeAPI) transaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeExchangeJSON(w, http.StatusOK, exchangeTransactionResponse{
-		TxID: txid,
-		Transaction: record.Transaction,
-		BlockHash: record.BlockHash,
-		BlockHeight: record.BlockHeight,
+		TxID:          txid,
+		Transaction:   record.Transaction,
+		BlockHash:     record.BlockHash,
+		BlockHeight:   record.BlockHeight,
 		Confirmations: tip - record.BlockHeight + 1,
 	})
 }
