@@ -85,9 +85,10 @@ func buildState(c *chain.Chain) *state.State {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Println("Usage: docufank <wallet|add|verify|list|balance|state|tx|mempool|mine|fund|init-v2|balance-v2|serve-v2|mine-v2|export-snapshot-v2|verify-snapshot-v2|offline-sign-v2|import-signed-v2|serve-mining-api-v2> [args]")
+		fmt.Println("Usage: docufank <wallet|add|verify|list|balance|state|tx|mempool|mine|fund|init-v2|balance-v2|serve-v2|mine-v2|create-offline-package-v2|export-snapshot-v2|verify-snapshot-v2|offline-sign-v2|import-signed-v2|serve-mining-api-v2> [args]")
 		fmt.Println("V2: init-v2 [database-path] | serve-v2 [listen-address] [seed-host:port,...] [database-path] [--tls-cert FILE --tls-key FILE --tls-ca FILE] [--tls-allowlist FILE] [--tls-revoked FILE] [--peer-store FILE] [--dns-seed DOMAIN] | mine-v2 <miner-address> [database-path] [listen-address] [seed-host:port,...] [--tls-cert FILE --tls-key FILE --tls-ca FILE --tls-allowlist FILE --tls-revoked FILE --peer-store FILE --dns-seed DOMAIN]")
 		fmt.Println("Offline V2: export-snapshot-v2 <output-file> [database-path] | verify-snapshot-v2 <snapshot-file> <trusted-height> <trusted-block-hash>")
+		fmt.Println("Offline package: create-offline-package-v2 <from-address> <to-address> <amount-duf> <fee-duf> <request-file> <snapshot-file> [database-path]")
 		fmt.Println("Offline signing: offline-sign-v2 <request-file> <snapshot-file> <trusted-height> <trusted-block-hash> <signed-output-file> | import-signed-v2 <request-file> <signed-file> <peer-host:port[,peer...]> [database-path] [TLS flags]")
 		return
 	}
@@ -106,6 +107,8 @@ func main() {
 		runV2ExportSnapshotV2(os.Args[2:])
 	case "verify-snapshot-v2":
 		runV2VerifySnapshotV2(os.Args[2:])
+	case "create-offline-package-v2":
+		runV2CreateOfflinePackage(os.Args[2:])
 	case "offline-sign-v2":
 		runV2OfflineSign(os.Args[2:])
 	case "import-signed-v2":
