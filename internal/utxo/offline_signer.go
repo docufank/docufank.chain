@@ -30,12 +30,12 @@ type OfflineSigningApproval struct {
 // OfflineSignedTransaction carries only a signed public transaction and
 // per-input approval attestations. It never contains wallet material.
 type OfflineSignedTransaction struct {
-	FormatVersion uint32                     `json:"format_version"`
-	NetworkID     string                     `json:"network_id"`
-	RequestDigest string                     `json:"request_digest"`
-	SignedAt      time.Time                  `json:"signed_at"`
-	Transaction   Transaction                `json:"transaction"`
-	Approvals     []OfflineSigningApproval  `json:"approvals"`
+	FormatVersion uint32                   `json:"format_version"`
+	NetworkID     string                   `json:"network_id"`
+	RequestDigest string                   `json:"request_digest"`
+	SignedAt      time.Time                `json:"signed_at"`
+	Transaction   Transaction              `json:"transaction"`
+	Approvals     []OfflineSigningApproval `json:"approvals"`
 }
 
 // SignOfflineSigningRequest signs only inputs owned by accounts in the
