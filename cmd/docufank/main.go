@@ -343,8 +343,13 @@ func main() {
 }
 
 func handleWallet(args []string) {
+	if len(args) > 0 && args[0] == "verify-encrypted" {
+		verifyEncryptedWallet(args[1:])
+		return
+	}
+
 	if len(args) < 1 {
-		fmt.Println("Usage: docufank wallet <new|list|import|export|show|scan> [args]")
+		fmt.Println("Usage: docufank wallet <new|list|import|export|show|scan|encrypt|verify-encrypted> [args]")
 		return
 	}
 
@@ -484,6 +489,6 @@ func handleWallet(args []string) {
 
 	default:
 		fmt.Println("Unknown wallet command")
-		fmt.Println("Available: new, list, show, import, export, scan")
+		fmt.Println("Available: new, list, show, import, export, scan, encrypt, verify-encrypted")
 	}
 }
