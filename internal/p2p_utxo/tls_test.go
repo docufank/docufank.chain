@@ -229,8 +229,19 @@ func TestPeerCertificatePolicyRejectsTLSHandshakes(t *testing.T) {
 			address := server.listener.Addr().String()
 			server.peersMu.Unlock()
 
-			if err := client.Connect(address); err == nil {
-				t.Fatal("TLS connection accepted a peer certificate rejected by policy")
+			// In TLS 1.3, the client can finish its side of the handshake
+			// before the server reports a client-certificate policy failure.
+			// The security property is that the rejected peer never completes
+			// the DOCU P2P protocol handshake or becomes a ready peer.
+			if err := client.Connect(address); err != nil {
+				return
+			}
+			time.Sleep(500 * time.Millisecond)
+			if got := server.Peers(); got != 0 {
+				t.Fatalf("server accepted rejected certificate as a ready peer: %d", got)
+			}
+			if got := client.Peers(); got != 0 {
+				t.Fatalf("client retained rejected TLS connection as a ready peer: %d", got)
 			}
 		})
 	}
