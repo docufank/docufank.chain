@@ -21,12 +21,17 @@ type indexedTransaction struct {
 	BlockHeight uint64           `json:"block_height"`
 }
 
+type indexedAddressUTXO struct {
+	OutPoint utxo.OutPoint `json:"outpoint"`
+	Output utxo.TxOutput `json:"output"`
+}
+
 type exchangeIndexSnapshot struct {
-	Version      uint32                                     `json:"version"`
-	GenesisHash  string                                     `json:"genesis_hash"`
-	BlockHashes  []string                                   `json:"block_hashes"`
-	Transactions map[string]indexedTransaction              `json:"transactions"`
-	AddressUTXOs map[string]map[utxo.OutPoint]utxo.TxOutput `json:"address_utxos"`
+	Version uint32 `json:"version"`
+	GenesisHash string `json:"genesis_hash"`
+	BlockHashes []string `json:"block_hashes"`
+	Transactions map[string]indexedTransaction `json:"transactions"`
+	AddressUTXOs map[string][]indexedAddressUTXO `json:"address_utxos"`
 }
 
 // ExchangeIndexer maintains transaction and address indexes for the active
@@ -80,7 +85,7 @@ func (i *ExchangeIndexer) Sync(genesisHash string, blocks []utxoblock.BlockV2) e
 		GenesisHash:  genesisHash,
 		BlockHashes:  make([]string, 0, len(blocks)),
 		Transactions: make(map[string]indexedTransaction),
-		AddressUTXOs: make(map[string]map[utxo.OutPoint]utxo.TxOutput),
+		AddressUTXOs: make(map[string][]indexedAddressUTXO),
 	}
 	for height, block := range blocks {
 		if uint64(height) != block.Height {
@@ -108,26 +113,33 @@ func (i *ExchangeIndexer) Sync(genesisHash string, blocks []utxoblock.BlockV2) e
 						return fmt.Errorf("transaction %s spends unknown output %s:%d", txid, previous, input.PreviousOutPoint.Index)
 					}
 					output := previousTx.Transaction.Outputs[input.PreviousOutPoint.Index]
-					addressSet := next.AddressUTXOs[output.Address]
-					if addressSet == nil {
-						return fmt.Errorf("spent output %s is missing from address index", previous)
+					addressEntries := next.AddressUTXOs[output.Address]
+					found := false
+					for entryIndex, entry := range addressEntries {
+						if entry.OutPoint == input.PreviousOutPoint {
+							next.AddressUTXOs[output.Address] = append(addressEntries[:entryIndex], addressEntries[entryIndex+1:]...)
+							found = true
+							break
+						}
 					}
-					delete(addressSet, input.PreviousOutPoint)
+					if !found {
+						return fmt.Errorf("transaction %s double-spends or references missing output %s:%d", txid, previous, input.PreviousOutPoint.Index)
+					}
 				}
 			}
 
 			next.Transactions[txid] = indexedTransaction{Transaction: tx, BlockHash: block.Hash, BlockHeight: block.Height}
 			for outputIndex, output := range tx.Outputs {
 				outpoint := utxo.OutPoint{TxID: txid, Index: uint32(outputIndex)}
-				addressSet := next.AddressUTXOs[output.Address]
-				if addressSet == nil {
-					addressSet = make(map[utxo.OutPoint]utxo.TxOutput)
-					next.AddressUTXOs[output.Address] = addressSet
+				for _, entry := range next.AddressUTXOs[output.Address] {
+					if entry.OutPoint == outpoint {
+						return fmt.Errorf("duplicate output %s:%d", txid, outputIndex)
+					}
 				}
-				if _, exists := addressSet[outpoint]; exists {
-					return fmt.Errorf("duplicate output %s:%d", txid, outputIndex)
-				}
-				addressSet[outpoint] = output
+				next.AddressUTXOs[output.Address] = append(next.AddressUTXOs[output.Address], indexedAddressUTXO{
+					OutPoint: outpoint,
+					Output: output,
+				})
 			}
 		}
 	}
@@ -209,8 +221,8 @@ func (i *ExchangeIndexer) AddressUTXOs(address string) map[utxo.OutPoint]utxo.Tx
 	i.mu.RLock()
 	defer i.mu.RUnlock()
 	result := make(map[utxo.OutPoint]utxo.TxOutput)
-	for outpoint, output := range i.snapshot.AddressUTXOs[address] {
-		result[outpoint] = output
+	for _, entry := range i.snapshot.AddressUTXOs[address] {
+		result[entry.OutPoint] = entry.Output
 	}
 	return result
 }
