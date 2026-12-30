@@ -276,6 +276,14 @@ func (n *Node) AddSeed(address string) error {
 	if err := validatePeerAddress(address); err != nil {
 		return err
 	}
+	// Never dial this node's own advertised listening endpoint. A peer may
+	// gossip a seed address back to the node that originally advertised it.
+	n.peersMu.Lock()
+	if n.listener != nil && n.listener.Addr().String() == address {
+		n.peersMu.Unlock()
+		return nil
+	}
+	n.peersMu.Unlock()
 	n.seedMu.Lock()
 	if _, exists := n.seeds[address]; exists {
 		n.seedMu.Unlock()
