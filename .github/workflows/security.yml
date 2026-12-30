@@ -31,9 +31,9 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          # Use a maintained Go patch release so govulncheck audits the
-          # standard library actually used by the CI toolchain.
-          go-version: "1.26.x"
+          # Stay on the repository's Go 1.24 line while including security fixes
+          # for the standard library vulnerabilities reported by govulncheck.
+          go-version: "1.24.13"
           cache: true
 
       - name: Verify module checksums
