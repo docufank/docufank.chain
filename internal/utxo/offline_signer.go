@@ -77,12 +77,34 @@ func SignOfflineSigningRequest(
 		if !ok {
 			return result, OfflineSigningAmounts{}, fmt.Errorf("input %d is not controlled by an account in the unlocked wallet", index)
 		}
-		if account.Private == "" || account.Public == "" || wallet.AddressFromPublic(account.Public) != previous.Address {
+		if account.Private == "" || account.Public == "" ||
+			wallet.AddressFromPublic(account.Public) != previous.Address {
 			return result, OfflineSigningAmounts{}, fmt.Errorf("input %d wallet account integrity check failed", index)
 		}
-		if err := transaction.SignInput(index, account.Private); err != nil {
+
+		// Bind the input to the public key stored in the selected wallet account.
+		// Also derive the public key from the private key and reject inconsistent
+		// wallet records before any signature is produced.
+		keyPair, err := crypto.KeyPairFromPrivate(account.Private)
+		if err != nil {
+			return result, OfflineSigningAmounts{}, fmt.Errorf("input %d wallet private key is invalid: %w", index, err)
+		}
+		if keyPair.Public != account.Public {
+			return result, OfflineSigningAmounts{}, fmt.Errorf("input %d wallet public/private key mismatch", index)
+		}
+		transaction.Inputs[index].PublicKey = account.Public
+		message, err := transaction.SignatureHash(index)
+		if err != nil {
+			return result, OfflineSigningAmounts{}, fmt.Errorf("create signature hash for input %d: %w", index, err)
+		}
+		signature, err := crypto.Sign(account.Private, message)
+		if err != nil {
 			return result, OfflineSigningAmounts{}, fmt.Errorf("sign input %d: %w", index, err)
 		}
+		if !crypto.Verify(account.Public, message, signature) {
+			return result, OfflineSigningAmounts{}, fmt.Errorf("input %d generated signature failed self-verification", index)
+		}
+		transaction.Inputs[index].Signature = signature
 		account.Private = ""
 	}
 
