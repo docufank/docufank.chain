@@ -61,7 +61,6 @@ func TestMiningAPIRejectsUnknownJSONFields(t *testing.T) {
 	}
 }
 
-
 func TestMiningAPIEndToEndAndInvalidSolutionCanRetry(t *testing.T) {
 	db, err := storage.NewDatabaseV2()
 	if err != nil {
