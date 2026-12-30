@@ -55,6 +55,9 @@ func SignOfflineSigningRequest(
 	if err != nil {
 		return result, OfflineSigningAmounts{}, err
 	}
+	if now.Before(request.CreatedAt) {
+		return result, OfflineSigningAmounts{}, errors.New("cannot sign a request before its creation time")
+	}
 	digest, err := request.Digest()
 	if err != nil {
 		return result, OfflineSigningAmounts{}, fmt.Errorf("calculate request digest: %w", err)
