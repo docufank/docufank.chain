@@ -95,7 +95,7 @@ func runV2OfflineSign(args []string) {
 	}
 	anchor := storage.SnapshotAnchorV2{
 		NetworkID: storage.OfflineSnapshotV2NetworkID,
-		Height: height,
+		Height:    height,
 		BlockHash: strings.ToLower(strings.TrimSpace(args[3])),
 	}
 	db, err := storage.LoadAndVerifyOfflineSnapshotV2(
@@ -149,10 +149,14 @@ func runV2OfflineSign(args []string) {
 	}
 	fmt.Println("OUTPUTS")
 	owned := make(map[string]bool)
-	for _, claim := range request.Previous { owned[claim.Address] = true }
+	for _, claim := range request.Previous {
+		owned[claim.Address] = true
+	}
 	for i, output := range request.Transaction.Outputs {
 		kind := "recipient"
-		if owned[output.Address] { kind = "possible change (verify manually)" }
+		if owned[output.Address] {
+			kind = "possible change (verify manually)"
+		}
 		fmt.Printf("  %d. %s | %s | %s\n", i+1, output.Address, formatDUF(output.Value), kind)
 	}
 	fmt.Println("Input total   :", formatDUF(amounts.InputTotal))
@@ -280,7 +284,9 @@ func runV2ImportSigned(args []string) {
 	peerAddresses := strings.Split(args[2], ",")
 	for _, peerAddress := range peerAddresses {
 		peerAddress = strings.TrimSpace(peerAddress)
-		if peerAddress == "" { continue }
+		if peerAddress == "" {
+			continue
+		}
 		if err := node.AddSeed(peerAddress); err != nil {
 			fmt.Println("Peer ditolak:", peerAddress, err)
 			return
