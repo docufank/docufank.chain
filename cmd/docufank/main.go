@@ -9,6 +9,7 @@ import (
 
 	"github.com/docufank/docufank.chain/internal/chain"
 	"github.com/docufank/docufank.chain/internal/doc"
+	"github.com/docufank/docufank.chain/internal/extensions"
 	"github.com/docufank/docufank.chain/internal/mempool"
 	"github.com/docufank/docufank.chain/internal/p2p"
 	"github.com/docufank/docufank.chain/internal/rpc"
@@ -85,12 +86,23 @@ func buildState(c *chain.Chain) *state.State {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Println("Usage: docufank <wallet|add|verify|list|balance|state|tx|mempool|mine|fund|init-v2|balance-v2|serve-v2|mine-v2|serve-mining-api-v2> [args]")
+		fmt.Println("Usage: docufank <wallet|extensions|add|verify|list|balance|state|tx|mempool|mine|fund|init-v2|balance-v2|serve-v2|mine-v2|serve-mining-api-v2> [args]")
 		fmt.Println("V2: init-v2 [database-path] | serve-v2 [listen-address] [seed-host:port,...] [database-path] [--tls-cert FILE --tls-key FILE --tls-ca FILE] [--tls-allowlist FILE] [--tls-revoked FILE] [--peer-store FILE] [--dns-seed DOMAIN] | mine-v2 <miner-address> [database-path] [listen-address] [seed-host:port,...] [--tls-cert FILE --tls-key FILE --tls-ca FILE --tls-allowlist FILE --tls-revoked FILE --peer-store FILE --dns-seed DOMAIN]")
 		return
 	}
 
 	switch os.Args[1] {
+	case "extensions":
+		fmt.Println("DOCUFANK EXTENSION PROFILES")
+		fmt.Println("============================")
+		for _, profile := range extensions.RegisteredProfiles() {
+			status := "disabled"
+			if profile.Enabled {
+				status = "enabled"
+			}
+			fmt.Printf("%-22s %-8s network=%s\n", profile.DisplayName, status, profile.NativeNetworkID)
+		}
+
 	case "init-v2":
 		runV2Init(os.Args[2:])
 
