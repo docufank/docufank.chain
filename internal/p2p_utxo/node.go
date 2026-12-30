@@ -428,6 +428,12 @@ func (n *Node) serveConn(conn net.Conn) {
 	scanner.Buffer(make([]byte, 64*1024), MaxMessageSize)
 	for scanner.Scan() {
 		_ = conn.SetDeadline(time.Now().Add(PeerReadTimeout))
+		observation := n.guard.observeTraffic(host, len(scanner.Bytes()))
+		if observation.Suspicious {
+			// Two consecutive anomalous windows corroborate a rate spike.
+			// recordFailure feeds the existing expiring quarantine policy.
+			n.guard.recordFailure(host)
+		}
 		if !n.guard.allowMessage(host) {
 			n.guard.recordFailure(host)
 			return
