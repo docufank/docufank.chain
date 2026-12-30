@@ -31,9 +31,8 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          # Stay on the repository's Go 1.24 line while including security fixes
-          # for the standard library vulnerabilities reported by govulncheck.
-          go-version: "1.24.13"
+          # Use the patched Go toolchain used by the validated offline-signing branch.
+          go-version: "1.26.x"
           cache: true
 
       - name: Verify module checksums
