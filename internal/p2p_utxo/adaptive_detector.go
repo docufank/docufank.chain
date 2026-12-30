@@ -7,34 +7,34 @@ import (
 
 const (
 	anomalyWindowDuration = 5 * time.Second
-	anomalyMinMessages     = 40
-	anomalyMinBytes        = 256 << 10
-	anomalyEWMAAlpha       = 0.2
-	anomalyMinRateFactor   = 4.0
-	anomalyMinRateDelta    = 20.0
-	anomalyStrikeLimit     = 2
+	anomalyMinMessages    = 40
+	anomalyMinBytes       = 256 << 10
+	anomalyEWMAAlpha      = 0.2
+	anomalyMinRateFactor  = 4.0
+	anomalyMinRateDelta   = 20.0
+	anomalyStrikeLimit    = 2
 )
 
 // trafficAnomaly is bounded per-IP telemetry used by the adaptive detector.
 // It contains counters only; no payloads, wallet data, or peer fingerprints.
 type trafficAnomaly struct {
-	windowStart time.Time
-	messages    uint64
-	bytes       uint64
-	ewmaMsgRate float64
+	windowStart  time.Time
+	messages     uint64
+	bytes        uint64
+	ewmaMsgRate  float64
 	ewmaByteRate float64
-	highWindows uint8
-	initialized bool
-	lastScore   float64
+	highWindows  uint8
+	initialized  bool
+	lastScore    float64
 }
 
 // AnomalyObservation is a privacy-preserving, advisory result. Score is in
 // [0,1]. Enforced transport limits remain authoritative; this signal never
 // changes consensus, transaction validity, or wallet state.
 type AnomalyObservation struct {
-	Score       float64
-	Suspicious  bool
-	Reason      string
+	Score      float64
+	Suspicious bool
+	Reason     string
 }
 
 // observeTraffic updates a bounded five-second traffic window. A peer is
