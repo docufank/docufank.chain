@@ -183,7 +183,6 @@ func (r OfflineSigningRequest) Digest() (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-
 // rejectDuplicateJSONKeys rejects duplicate object members at every nesting level.
 // encoding/json otherwise accepts duplicate keys and silently keeps a later value.
 func rejectDuplicateJSONKeys(data []byte) error {
