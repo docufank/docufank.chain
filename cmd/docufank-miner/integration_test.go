@@ -96,14 +96,16 @@ func TestExternalMinerSubmitsOverAPIAndBlockRelaysToMutualTLSPeer(t *testing.T) 
 	defer apiNode.Close()
 	defer peerNode.Close()
 
-	if err := apiNode.Listen("127.0.0.1:0"); err != nil {
+	reserved, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
 		t.Fatal(err)
 	}
-	apiNodeAddress := apiNode.PeerAddressesForTest()
-	if len(apiNodeAddress) == 0 {
-		t.Fatal("API node did not expose its P2P listener address")
+	apiNodeAddress := reserved.Addr().String()
+	_ = reserved.Close()
+	if err := apiNode.Listen(apiNodeAddress); err != nil {
+		t.Fatal(err)
 	}
-	if err := peerNode.Connect(apiNodeAddress[0]); err != nil {
+	if err := peerNode.Connect(apiNodeAddress); err != nil {
 		t.Fatalf("connect second node over mutual TLS: %v", err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
