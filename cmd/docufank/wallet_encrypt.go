@@ -34,6 +34,8 @@ func encryptLegacyWallet() {
 		return
 	}
 
+	defer clearWalletPrivateKeys(w)
+
 	if len(w.Accounts) == 0 {
 		fmt.Println("Error: wallet tidak memiliki akun.")
 		return
@@ -98,6 +100,8 @@ func verifyEncryptedWallet(args []string) {
 		fmt.Println("Wallet verification failed:", err)
 		return
 	}
+
+	defer clearWalletPrivateKeys(w)
 
 	fmt.Println()
 	fmt.Println("DOCUFANK ENCRYPTED WALLET VERIFICATION")
@@ -227,4 +231,16 @@ func handleWalletCreateOrImport(args []string) {
 	fmt.Printf("Address: %s\n", account.Address)
 	fmt.Printf("Public:  %s\n", account.Public)
 	fmt.Println("Wallet tersimpan dalam format terenkripsi.")
+}
+
+
+// clearWalletPrivateKeys drops references to private-key strings held by a
+// decrypted wallet. Go strings cannot be reliably zeroized in memory.
+func clearWalletPrivateKeys(w *wallet.Wallet) {
+	if w == nil {
+		return
+	}
+	for i := range w.Accounts {
+		w.Accounts[i].Private = ""
+	}
 }
