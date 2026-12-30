@@ -75,3 +75,8 @@ The CLI uses `wallet.encrypted.json` as its only wallet source for normal operat
 If an encrypted wallet exists but cannot be unlocked, the CLI fails closed. It never falls back to `wallet.json`. If only a legacy plaintext wallet exists, migrate it explicitly before normal wallet operations. Keep the legacy file protected until the encrypted copy has been verified and a separate recovery backup has been checked.
 
 The CLI drops references to decrypted private-key strings after operations, but Go strings and runtime memory cannot be reliably zeroized. This reduces accidental retention; it is not protection against malware, memory inspection, debuggers, or a compromised operating system.
+
+
+## V2 offline signing roadmap
+
+The V2 offline-signing architecture is documented in [V2 Offline Transaction Signing Design](V2_OFFLINE_SIGNING_DESIGN.md). It is a design document, not an implemented feature. In particular, the current V2 signature preimage does not bind the network identifier or previous-output amount/owner metadata. An offline signer must authenticate previous outputs independently before it can safely approve a transaction. Do not use an ad-hoc unsigned JSON file as a signing request, and do not describe the current CLI as supporting offline V2 signing.
