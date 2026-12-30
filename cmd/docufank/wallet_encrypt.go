@@ -132,7 +132,6 @@ func verifyEncryptedWallet(args []string) {
 	fmt.Println("RESULT            : ENCRYPTED WALLET VERIFIED")
 }
 
-
 // handleWalletCreateOrImport creates or updates the encrypted wallet.
 // Private keys are read through a hidden terminal prompt, never argv.
 func handleWalletCreateOrImport(args []string) {
@@ -232,7 +231,6 @@ func handleWalletCreateOrImport(args []string) {
 	fmt.Printf("Public:  %s\n", account.Public)
 	fmt.Println("Wallet tersimpan dalam format terenkripsi.")
 }
-
 
 // clearWalletPrivateKeys drops references to private-key strings held by a
 // decrypted wallet. Go strings cannot be reliably zeroized in memory.
