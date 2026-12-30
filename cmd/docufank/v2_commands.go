@@ -27,6 +27,8 @@ type v2TransportOptions struct {
 	caFile   string
 	allowlistFile string
 	revokedFile   string
+	peerStoreFile string
+	dnsSeeds      []string
 }
 
 // parseV2TransportOptions removes optional TLS flags while preserving the
@@ -49,7 +51,7 @@ func parseV2TransportOptions(args []string) ([]string, v2TransportOptions, error
 		}
 		seen[option] = struct{}{}
 		if i+1 >= len(args) || strings.TrimSpace(args[i+1]) == "" {
-			return nil, options, fmt.Errorf("%s requires a file path", option)
+			return nil, options, fmt.Errorf("%s requires a value", option)
 		}
 		i++
 		switch option {
@@ -63,6 +65,10 @@ func parseV2TransportOptions(args []string) ([]string, v2TransportOptions, error
 			options.allowlistFile = args[i]
 		case "--tls-revoked":
 			options.revokedFile = args[i]
+		case "--peer-store":
+			options.peerStoreFile = args[i]
+		case "--dns-seed":
+			options.dnsSeeds = append(options.dnsSeeds, args[i])
 		}
 	}
 	count := 0
@@ -398,11 +404,13 @@ func runV2Node(args []string) {
 	fmt.Println("Database       :", databasePath)
 	fmt.Println("Genesis hash   :", db.GenesisHash)
 	fmt.Println("Block height   :", node.Height())
-	fmt.Println("Known peers    :", node.Peers())\n\tif transport.peerStoreFile != "" { fmt.Println("Peer store     :", transport.peerStoreFile) }
+	fmt.Println("Known peers    :", node.Peers())
+	if transport.peerStoreFile != "" { fmt.Println("Peer store     :", transport.peerStoreFile) }
 	fmt.Println("Tekan Ctrl+C untuk menghentikan node.")
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	<-ctx.Done()
+	if transport.peerStoreFile != "" { if err := node.SavePeerStore(transport.peerStoreFile); err != nil { fmt.Println("Gagal menyimpan peer store:", err) } }
 	fmt.Println("Menghentikan node P2P V2...")
 }
