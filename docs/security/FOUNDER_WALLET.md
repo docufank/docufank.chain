@@ -58,3 +58,20 @@ The repository's encrypted wallet uses authenticated encryption for data at rest
 Hardware-wallet signing and a formally reviewed offline-signing workflow must not be advertised as supported until they are implemented and independently tested.
 
 This runbook is operational guidance, not a security audit or a guarantee that the software is malware-proof.
+
+
+## Encrypted wallet CLI behavior
+
+The CLI uses `wallet.encrypted.json` as its only wallet source for normal operations.
+
+- `docufank wallet new [label]` creates an encrypted wallet on first use. If one already exists, it unlocks it before adding an account.
+- `docufank wallet import <label>` prompts for the private key without echoing it. Passing a private key as a command-line argument is rejected.
+- `docufank wallet list`, `show`, and `scan` unlock the encrypted wallet.
+- `docufank tx ...` and `docufank add <file> --sign` unlock the encrypted wallet before signing.
+- `docufank wallet migrate-legacy` (also available as `wallet encrypt`) explicitly migrates an existing `wallet.json` into a new encrypted file. It does not delete the legacy file.
+- `docufank wallet verify-encrypted [address]` validates the encrypted wallet without printing private keys.
+- `docufank wallet export` is disabled because printing private keys to a terminal can leak them into scrollback, recordings, or logs.
+
+If an encrypted wallet exists but cannot be unlocked, the CLI fails closed. It never falls back to `wallet.json`. If only a legacy plaintext wallet exists, migrate it explicitly before normal wallet operations. Keep the legacy file protected until the encrypted copy has been verified and a separate recovery backup has been checked.
+
+The CLI drops references to decrypted private-key strings after operations, but Go strings and runtime memory cannot be reliably zeroized. This reduces accidental retention; it is not protection against malware, memory inspection, debuggers, or a compromised operating system.
