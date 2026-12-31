@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-type haTestSigner struct { key ed25519.PrivateKey }
+type haTestSigner struct{ key ed25519.PrivateKey }
 
 func (s haTestSigner) PublicKey() ed25519.PublicKey {
 	return append(ed25519.PublicKey(nil), s.key.Public().(ed25519.PublicKey)...)
