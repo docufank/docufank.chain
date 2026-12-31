@@ -6,11 +6,13 @@ The institutional SDK now provides reusable in-process controls scoped by
 - Circuit breaker: closed/open/half-open states, threshold-based opening,
   one half-open recovery probe, and automatic close after a successful probe.
 - Token-bucket rate limiter: configurable sustained request rate and burst.
-  Waiting is context-cancellable.
+  Excess requests are rejected immediately to avoid unbounded waiter goroutines.
 - Bulkhead: bounded concurrent operations with immediate rejection when the
   configured capacity is full.
 - ResilienceManager: isolates BI-FAST, BI-RTGS and generic test rails for each
   participant so a failure in one scope does not open another scope's breaker.
+- Scope allocation is explicitly capped by MaxScopes to prevent unbounded
+  memory growth from arbitrary participant identifiers.
 
 ## Integration contract
 
