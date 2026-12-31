@@ -17,40 +17,40 @@ import (
 )
 
 const (
-	maxAuditFileBytes = 64 << 20
+	maxAuditFileBytes   = 64 << 20
 	maxAuditRecordBytes = 128 << 10
 )
 
 var (
-	ErrAuditLogCorrupt = errors.New("tamper-evident audit log is corrupt")
-	ErrAuditLogPoisoned = errors.New("audit log writer is poisoned after an I/O failure")
+	ErrAuditLogCorrupt   = errors.New("tamper-evident audit log is corrupt")
+	ErrAuditLogPoisoned  = errors.New("audit log writer is poisoned after an I/O failure")
 	ErrAuditEventInvalid = errors.New("invalid audit event")
 )
 
 type auditRecordPayload struct {
-	Sequence uint64 `json:"sequence"`
-	PreviousHash string `json:"previous_hash"`
-	Event AuditEvent `json:"event"`
+	Sequence     uint64     `json:"sequence"`
+	PreviousHash string     `json:"previous_hash"`
+	Event        AuditEvent `json:"event"`
 }
 
 type auditRecord struct {
-	Sequence uint64 `json:"sequence"`
-	PreviousHash string `json:"previous_hash"`
-	Event AuditEvent `json:"event"`
-	Hash string `json:"hash_sha256"`
-	Signature []byte `json:"signature"`
+	Sequence     uint64     `json:"sequence"`
+	PreviousHash string     `json:"previous_hash"`
+	Event        AuditEvent `json:"event"`
+	Hash         string     `json:"hash_sha256"`
+	Signature    []byte     `json:"signature"`
 }
 
 // AuditLog is a single-process append-only hash chain. The signing key must be
 // supplied by an institution-controlled HSM or signing service at runtime.
 type AuditLog struct {
-	mu sync.Mutex
-	path string
+	mu         sync.Mutex
+	path       string
 	privateKey ed25519.PrivateKey
-	publicKey ed25519.PublicKey
-	sequence uint64
-	tailHash string
-	poisoned bool
+	publicKey  ed25519.PublicKey
+	sequence   uint64
+	tailHash   string
+	poisoned   bool
 }
 
 func OpenAuditLog(path string, privateKey ed25519.PrivateKey) (*AuditLog, error) {
@@ -105,11 +105,11 @@ func (l *AuditLog) Append(ctx context.Context, event AuditEvent) error {
 		return err
 	}
 	record := auditRecord{
-		Sequence: payload.Sequence,
+		Sequence:     payload.Sequence,
 		PreviousHash: payload.PreviousHash,
-		Event: event,
-		Hash: hex.EncodeToString(hash[:]),
-		Signature: ed25519.Sign(l.privateKey, hash[:]),
+		Event:        event,
+		Hash:         hex.EncodeToString(hash[:]),
+		Signature:    ed25519.Sign(l.privateKey, hash[:]),
 	}
 	line, err := json.Marshal(record)
 	if err != nil {
@@ -153,12 +153,16 @@ func (l *AuditLog) Append(ctx context.Context, event AuditEvent) error {
 }
 
 func (l *AuditLog) PublicKey() ed25519.PublicKey {
-	if l == nil { return nil }
+	if l == nil {
+		return nil
+	}
 	return append(ed25519.PublicKey(nil), l.publicKey...)
 }
 
 func (l *AuditLog) Position() (uint64, string) {
-	if l == nil { return 0, "" }
+	if l == nil {
+		return 0, ""
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.sequence, l.tailHash
@@ -173,17 +177,27 @@ func VerifyAuditLog(path string, publicKey ed25519.PublicKey) (uint64, string, e
 
 func verifyAuditFile(path string, publicKey ed25519.PublicKey) (uint64, string, error) {
 	file, err := os.Open(path)
-	if err != nil { return 0, "", err }
+	if err != nil {
+		return 0, "", err
+	}
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil { return 0, "", err }
-	if info.Size() < 0 || info.Size() > maxAuditFileBytes { return 0, "", ErrAuditLogCorrupt }
-	if info.Size() == 0 { return 0, "", nil }
+	if err != nil {
+		return 0, "", err
+	}
+	if info.Size() < 0 || info.Size() > maxAuditFileBytes {
+		return 0, "", ErrAuditLogCorrupt
+	}
+	if info.Size() == 0 {
+		return 0, "", nil
+	}
 	last := []byte{0}
 	if _, err := file.ReadAt(last, info.Size()-1); err != nil || last[0] != '\n' {
 		return 0, "", ErrAuditLogCorrupt
 	}
-	if _, err := file.Seek(0, io.SeekStart); err != nil { return 0, "", err }
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return 0, "", err
+	}
 	scanner := bufio.NewScanner(file)
 	scanner.Buffer(make([]byte, 4096), maxAuditRecordBytes)
 	var sequence uint64
@@ -193,8 +207,12 @@ func verifyAuditFile(path string, publicKey ed25519.PublicKey) (uint64, string, 
 		var record auditRecord
 		decoder := json.NewDecoder(bytes.NewReader(line))
 		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&record); err != nil { return 0, "", ErrAuditLogCorrupt }
-		if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) { return 0, "", ErrAuditLogCorrupt }
+		if err := decoder.Decode(&record); err != nil {
+			return 0, "", ErrAuditLogCorrupt
+		}
+		if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
+			return 0, "", ErrAuditLogCorrupt
+		}
 		if record.Sequence != sequence+1 || record.PreviousHash != previousHash ||
 			len(record.Signature) != ed25519.SignatureSize || validateAuditEvent(record.Event) != nil {
 			return 0, "", ErrAuditLogCorrupt
@@ -207,27 +225,37 @@ func verifyAuditFile(path string, publicKey ed25519.PublicKey) (uint64, string, 
 		}
 		sequence, previousHash = record.Sequence, record.Hash
 	}
-	if err := scanner.Err(); err != nil { return 0, "", fmt.Errorf("%w: %v", ErrAuditLogCorrupt, err) }
+	if err := scanner.Err(); err != nil {
+		return 0, "", fmt.Errorf("%w: %v", ErrAuditLogCorrupt, err)
+	}
 	return sequence, previousHash, nil
 }
 
 func hashAuditPayload(payload auditRecordPayload) ([32]byte, error) {
 	encoded, err := json.Marshal(payload)
-	if err != nil { return [32]byte{}, err }
+	if err != nil {
+		return [32]byte{}, err
+	}
 	return sha256.Sum256(append([]byte("DOCUFANK/INSTITUTIONAL/AUDIT/V1\x00"), encoded...)), nil
 }
 
 func validateAuditEvent(event AuditEvent) error {
-	if event.At.IsZero() || !validToken(event.ReasonCode, 64) { return ErrAuditEventInvalid }
+	if event.At.IsZero() || !validToken(event.ReasonCode, 64) {
+		return ErrAuditEventInvalid
+	}
 	if (event.ParticipantID != "" && !validToken(event.ParticipantID, 64)) ||
 		(event.ServiceID != "" && !validToken(event.ServiceID, 64)) ||
 		(event.RequestID != "" && !validToken(event.RequestID, 128)) {
 		return ErrAuditEventInvalid
 	}
-	if event.CertificateSHA256 != "" && !validFingerprint(event.CertificateSHA256) { return ErrAuditEventInvalid }
+	if event.CertificateSHA256 != "" && !validFingerprint(event.CertificateSHA256) {
+		return ErrAuditEventInvalid
+	}
 	if event.Rail != "" && event.Rail != RailBIFAST && event.Rail != RailBIRTGS && event.Rail != RailOther {
 		return ErrAuditEventInvalid
 	}
-	if event.Action != "" && !validAction(event.Action) { return ErrAuditEventInvalid }
+	if event.Action != "" && !validAction(event.Action) {
+		return ErrAuditEventInvalid
+	}
 	return nil
 }
