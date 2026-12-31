@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 )
 
@@ -214,4 +213,3 @@ func (b *PKCS11HSMBackend) Sign(ctx context.Context, keyID string, algorithm Key
 
 // Keep the adapter's semaphore safe under concurrent callers.
 var _ HSMBackend = (*PKCS11HSMBackend)(nil)
-var _ = sync.Once{}
