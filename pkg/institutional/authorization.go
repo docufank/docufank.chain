@@ -2,6 +2,7 @@ package institutional
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
@@ -109,23 +110,28 @@ func (a *Authorizer) Authorize(ctx context.Context, identity ServiceIdentity, ra
 	if !allowed {
 		return a.recordAndDeny(ctx, identity, rail, action, requestID, "no_matching_grant")
 	}
-	event := AuditEvent{
-		At: a.now().UTC(), ParticipantID: identity.ParticipantID, ServiceID: identity.ServiceID,
-		CertificateSHA256: identity.CertificateSHA256, Rail: rail, Action: action,
-		RequestID: requestID, Allowed: true, ReasonCode: "exact_grant",
-	}
+	event := safeAuditEvent(a.now(), identity, rail, action, requestID, true, "exact_grant")
 	if err := a.audit.Append(ctx, event); err != nil {
 		return fmt.Errorf("%w: %v", ErrAuditUnavailable, err)
 	}
 	return nil
 }
 
-func (a *Authorizer) recordAndDeny(ctx context.Context, identity ServiceIdentity, rail Rail, action Action, requestID, reason string) error {
-	event := AuditEvent{
-		At: a.now().UTC(), ParticipantID: identity.ParticipantID, ServiceID: identity.ServiceID,
-		CertificateSHA256: identity.CertificateSHA256, Rail: rail, Action: action,
-		RequestID: requestID, Allowed: false, ReasonCode: reason,
+func safeAuditEvent(at time.Time, identity ServiceIdentity, rail Rail, action Action, requestID string, allowed bool, reason string) AuditEvent {
+	event := AuditEvent{At: at.UTC(), Allowed: allowed, ReasonCode: reason}
+	if validToken(identity.ParticipantID, 64) { event.ParticipantID = identity.ParticipantID }
+	if validToken(identity.ServiceID, 64) { event.ServiceID = identity.ServiceID }
+	if len(identity.CertificateSHA256) == 64 {
+		if _, err := hex.DecodeString(identity.CertificateSHA256); err == nil { event.CertificateSHA256 = identity.CertificateSHA256 }
 	}
+	if rail == RailBIFAST || rail == RailBIRTGS || rail == RailOther { event.Rail = rail }
+	if validAction(action) { event.Action = action }
+	if validToken(requestID, 128) { event.RequestID = requestID }
+	return event
+}
+
+func (a *Authorizer) recordAndDeny(ctx context.Context, identity ServiceIdentity, rail Rail, action Action, requestID, reason string) error {
+	event := safeAuditEvent(a.now(), identity, rail, action, requestID, false, reason)
 	if err := a.audit.Append(ctx, event); err != nil {
 		return fmt.Errorf("%w: %v", ErrAuditUnavailable, err)
 	}
@@ -150,9 +156,10 @@ type ApprovalVerifier interface {
 // checks are delegated to an institution-owned approval verifier.
 func VerifyDualApproval(ctx context.Context, approvals [2]Approval, participantID, operationID, digestHex string, now time.Time, verifier ApprovalVerifier) error {
 	if ctx == nil || verifier == nil || !validToken(participantID, 64) ||
-		!validToken(operationID, 128) || len(digestHex) != 64 {
+		!validToken(operationID, 128) || len(digestHex) != 64 || len(approvals[0].Signature) > 4096 || len(approvals[1].Signature) > 4096 {
 		return ErrDualApprovalRequired
 	}
+	if _, err := hex.DecodeString(digestHex); err != nil { return ErrDualApprovalRequired }
 	first, second := approvals[0], approvals[1]
 	if first.ApproverID == second.ApproverID || !validToken(first.ApproverID, 64) ||
 		!validToken(second.ApproverID, 64) {
