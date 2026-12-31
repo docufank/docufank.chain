@@ -25,6 +25,7 @@ var (
 	ErrAuditLogCorrupt   = errors.New("tamper-evident audit log is corrupt")
 	ErrAuditLogPoisoned  = errors.New("audit log writer is poisoned after an I/O failure")
 	ErrAuditEventInvalid = errors.New("invalid audit event")
+	ErrAuditLogCapacity = errors.New("audit log reached its configured file size limit")
 )
 
 type auditRecordPayload struct {
@@ -133,6 +134,14 @@ func (l *AuditLog) Append(ctx context.Context, event AuditEvent) error {
 		return ErrAuditEventInvalid
 	}
 	line = append(line, '\n')
+	info, err := os.Stat(l.path)
+	if err != nil {
+		l.poisoned = true
+		return err
+	}
+	if info.Size()+int64(len(line)) > maxAuditFileBytes {
+		return ErrAuditLogCapacity
+	}
 	file, err := os.OpenFile(l.path, os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
 		l.poisoned = true
@@ -202,17 +211,27 @@ func verifyAuditFile(path string, publicKey ed25519.PublicKey) (uint64, string, 
 	if info.Size() < 0 || info.Size() > maxAuditFileBytes {
 		return 0, "", ErrAuditLogCorrupt
 	}
-	if info.Size() == 0 {
-		return 0, "", nil
-	}
-	last := []byte{0}
-	if _, err := file.ReadAt(last, info.Size()-1); err != nil || last[0] != '\n' {
-		return 0, "", ErrAuditLogCorrupt
-	}
-	if _, err := file.Seek(0, io.SeekStart); err != nil {
+	data, err := io.ReadAll(io.LimitReader(file, maxAuditFileBytes+1))
+	if err != nil {
 		return 0, "", err
 	}
-	scanner := bufio.NewScanner(file)
+	if int64(len(data)) > maxAuditFileBytes {
+		return 0, "", ErrAuditLogCorrupt
+	}
+	return verifyAuditBytes(data, publicKey)
+}
+
+func verifyAuditBytes(data []byte, publicKey ed25519.PublicKey) (uint64, string, error) {
+	if len(data) > maxAuditFileBytes {
+		return 0, "", ErrAuditLogCorrupt
+	}
+	if len(data) == 0 {
+		return 0, "", nil
+	}
+	if data[len(data)-1] != '\n' {
+		return 0, "", ErrAuditLogCorrupt
+	}
+	scanner := bufio.NewScanner(bytes.NewReader(data))
 	scanner.Buffer(make([]byte, 4096), maxAuditRecordBytes)
 	var sequence uint64
 	var previousHash string
