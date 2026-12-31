@@ -1,6 +1,7 @@
 package institutional
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -200,5 +201,62 @@ func TestEncryptedAuditBackupRejectsWrongKeyAndTampering(t *testing.T) {
 	}
 	if err := RestoreEncryptedAuditBackup(backup, filepath.Join(dir, "tampered.log"), publicKey, encryptionKey); !errors.Is(err, ErrAuditBackupInvalid) {
 		t.Fatalf("expected backup tamper detection, got %v", err)
+	}
+}
+
+func TestAuditCheckpointDetectsTruncatedSuffix(t *testing.T) {
+	publicKey, privateKey := auditTestKey(t)
+	path := filepath.Join(t.TempDir(), "audit.log")
+	log, err := OpenAuditLog(path, testAuditSigner{privateKey: privateKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Append(context.Background(), auditTestEvent("request-1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Append(context.Background(), auditTestEvent("request-2")); err != nil {
+		t.Fatal(err)
+	}
+	checkpoint, err := log.CreateCheckpoint(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sequence, _, err := VerifyAuditLogWithCheckpoint(path, publicKey, checkpoint); err != nil || sequence != 2 {
+		t.Fatalf("valid checkpoint verification sequence=%d err=%v", sequence, err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.Split(data, []byte("\n"))
+	if len(lines) < 3 {
+		t.Fatal("expected two audit records")
+	}
+	truncated := append(append([]byte(nil), lines[0]...), '\n')
+	if err := os.WriteFile(path, truncated, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := VerifyAuditLogWithCheckpoint(path, publicKey, checkpoint); !errors.Is(err, ErrAuditCheckpointInvalid) {
+		t.Fatalf("expected anchored suffix truncation detection, got %v", err)
+	}
+}
+
+func TestAuditCheckpointRejectsAlteredSignature(t *testing.T) {
+	publicKey, privateKey := auditTestKey(t)
+	path := filepath.Join(t.TempDir(), "audit.log")
+	log, err := OpenAuditLog(path, testAuditSigner{privateKey: privateKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Append(context.Background(), auditTestEvent("request-1")); err != nil {
+		t.Fatal(err)
+	}
+	checkpoint, err := log.CreateCheckpoint(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkpoint.Signature[0] ^= 1
+	if err := VerifyAuditCheckpoint(checkpoint, publicKey); !errors.Is(err, ErrAuditCheckpointInvalid) {
+		t.Fatalf("expected invalid checkpoint rejection, got %v", err)
 	}
 }
