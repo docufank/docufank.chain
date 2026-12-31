@@ -44,6 +44,8 @@ var (
 
 // HSMBackend deliberately has no private-key export or software-key fallback
 // method. Implementations must keep private material inside an approved HSM.
+// GenerateKey must be idempotent for a participant + operation ID and must
+// reject reuse of that operation ID with different key parameters.
 type HSMBackend interface {
 	Health(context.Context) error
 	GenerateKey(context.Context, HSMGenerateRequest) (HSMGeneratedKey, error)
@@ -94,6 +96,7 @@ type KeyAuditEvent struct {
 	From          KeyState
 	To            KeyState
 	DigestSHA256  string
+	ApproverIDs   [2]string
 }
 
 // KeyLifecycleStore must load a consistent snapshot and atomically commit the
@@ -261,6 +264,7 @@ func (m *KeyLifecycleManager) ProvisionKey(
 		At: now, OperationID: operationID, ParticipantID: participantID,
 		KeyID: keyID, Algorithm: algorithm, To: KeyStatePending,
 		DigestSHA256: hex.EncodeToString(digest[:]),
+		ApproverIDs: [2]string{approvals[0].ApproverID, approvals[1].ApproverID},
 	}
 	if _, err := m.store.Commit(ctx, version, next, event); err != nil {
 		return InstitutionalKeyRecord{}, fmt.Errorf("%w: %v", ErrOrphanedHSMKey, err)
@@ -316,6 +320,7 @@ func (m *KeyLifecycleManager) TransitionKey(
 		At: now, OperationID: operationID, ParticipantID: participantID,
 		KeyID: keyID, Algorithm: current.Algorithm, From: current.State, To: target,
 		DigestSHA256: hex.EncodeToString(digest[:]),
+		ApproverIDs: [2]string{approvals[0].ApproverID, approvals[1].ApproverID},
 	}
 	if _, err := m.store.Commit(ctx, version, records, event); err != nil {
 		return InstitutionalKeyRecord{}, fmt.Errorf("commit key lifecycle transition: %w", err)
