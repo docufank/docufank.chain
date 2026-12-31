@@ -142,3 +142,52 @@ func TestCoordinatedBackupRequiresBarrierAndUniqueComponents(t *testing.T) {
 		t.Fatalf("expected duplicate component rejection, got %v", err)
 	}
 }
+
+func TestBuiltInRecoveryComponentAdapters(t *testing.T) {
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	auditPath := t.TempDir() + "/audit.jsonl"
+	audit, err := OpenAuditLog(auditPath, haTestSigner{key: privateKey})
+	if err != nil { t.Fatal(err) }
+	if err := audit.Append(context.Background(), auditTestEvent("request-ha")); err != nil { t.Fatal(err) }
+	auditComponent := AuditLogRecoveryComponent{ID: "audit", Log: audit}
+	auditData, err := auditComponent.Snapshot(context.Background())
+	if err != nil { t.Fatal(err) }
+	if err := auditComponent.ValidateSnapshot(context.Background(), auditData); err != nil { t.Fatal(err) }
+	auditData[len(auditData)-2] ^= 1
+	if err := auditComponent.ValidateSnapshot(context.Background(), auditData); !errors.Is(err, ErrAuditLogCorrupt) {
+		t.Fatalf("expected audit corruption rejection, got %v", err)
+	}
+
+	storePath := t.TempDir() + "/idempotency.json"
+	store, err := OpenDurableIdempotencyStore(storePath)
+	if err != nil { t.Fatal(err) }
+	record := IdempotencyRecord{
+		ParticipantID: "bank-a", IdempotencyKey: "payment-1",
+		DigestHex: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		Rail: RailBIFAST, Status: StatusUnknown,
+	}
+	if _, _, err := store.Reserve(record); err != nil { t.Fatal(err) }
+	component := IdempotencyRecoveryComponent{ID: "idempotency", Store: store}
+	snapshot, err := component.Snapshot(context.Background())
+	if err != nil { t.Fatal(err) }
+	if err := component.ValidateSnapshot(context.Background(), snapshot); err != nil { t.Fatal(err) }
+	snapshot[len(snapshot)-2] ^= 1
+	if err := component.ValidateSnapshot(context.Background(), snapshot); !errors.Is(err, ErrRecoverySnapshotInvalid) {
+		t.Fatalf("expected idempotency snapshot tamper rejection, got %v", err)
+	}
+	if len(publicKey) != ed25519.PublicKeySize { t.Fatal("invalid test key") }
+}
+
+func TestCoordinatedBackupReleasesBarrierOnSnapshotFailure(t *testing.T) {
+	_, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil { t.Fatal(err) }
+	barrier := &testSnapshotBarrier{}
+	bad := testRecoveryComponent{name: "empty", data: nil}
+	if _, err := CreateCoordinatedBackup(context.Background(), barrier, []RecoveryComponent{bad}, haTestSigner{key: privateKey}, key); !errors.Is(err, ErrRecoverySnapshotInvalid) {
+		t.Fatalf("expected invalid component snapshot, got %v", err)
+	}
+	if !barrier.released { t.Fatal("snapshot barrier was not released after failure") }
+}
