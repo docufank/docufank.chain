@@ -129,7 +129,7 @@ The initial public package is `github.com/docufank/docufank.chain/pkg/institutio
 
 Implemented baseline in `pkg/institutional/identity.go` and `authorization.go`:
 
-- Bind a completed, chain-verified mTLS connection to one SPIFFE-style URI SAN:
+- Bind a completed, chain-verified mTLS connection to one SPIFFE-style URI SAN and return a sealed identity value that external callers cannot construct:
   `spiffe://{trust-domain}/participants/{participant}/services/{service}`.
 - Require a configured certificate revocation checker; revoked certificates and unavailable revocation status both fail closed.
 - Check certificate validity, client-auth EKU, verified-chain leaf binding, and exact trust domain.
