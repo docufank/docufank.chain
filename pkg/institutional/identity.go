@@ -18,12 +18,19 @@ var (
 	ErrCertificateStatusUnavailable = errors.New("institutional client certificate status is unavailable")
 )
 
+// ServiceIdentity is sealed: callers can inspect its fields through getters
+// but cannot construct an authenticated identity outside this package.
 type ServiceIdentity struct {
-	ParticipantID     string
-	ServiceID         string
-	CertificateSHA256 string
-	NotAfter          time.Time
+	participantID     string
+	serviceID         string
+	certificateSHA256 string
+	notAfter          time.Time
 }
+
+func (i ServiceIdentity) ParticipantID() string     { return i.participantID }
+func (i ServiceIdentity) ServiceID() string         { return i.serviceID }
+func (i ServiceIdentity) CertificateSHA256() string { return i.certificateSHA256 }
+func (i ServiceIdentity) NotAfter() time.Time       { return i.notAfter }
 
 // CertificateRevocationChecker must consult the institution's current CRL,
 // OCSP, or equivalent revocation source. A nil checker is rejected.
@@ -79,10 +86,10 @@ func AuthenticateTLSClient(ctx context.Context, state tls.ConnectionState, profi
 	}
 	fingerprint := sha256.Sum256(leaf.Raw)
 	return ServiceIdentity{
-		ParticipantID:     participant,
-		ServiceID:         service,
-		CertificateSHA256: hex.EncodeToString(fingerprint[:]),
-		NotAfter:          leaf.NotAfter.UTC(),
+		participantID:     participant,
+		serviceID:         service,
+		certificateSHA256: hex.EncodeToString(fingerprint[:]),
+		notAfter:          leaf.NotAfter.UTC(),
 	}, nil
 }
 
