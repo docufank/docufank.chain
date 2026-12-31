@@ -103,3 +103,38 @@ func TestHSMBIP340SignerVerifiesHSMOutput(t *testing.T) {
 		t.Fatalf("valid HSM signature rejected: %v", err)
 	}
 }
+
+type testApprovalVerifier struct{}
+
+func (testApprovalVerifier) VerifyKeyOperation(context.Context, string, string, string, []InstitutionalApproval) error {
+	return nil
+}
+
+func TestInstitutionalKeyManagerRequiresDualControlAndRevokesKey(t *testing.T) {
+	pub, _ := hex.DecodeString("F9308A019258C31049344F85F89D5229B531C845836F99B08601F113BCE036F9")
+	registry := NewKeyRegistry()
+	manager, err := NewInstitutionalKeyManager(testHSM{publicKey: pub}, registry, testApprovalVerifier{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	approvals := []InstitutionalApproval{
+		{ActorID: "operator-a", ApprovalID: "approval-a", Signature: []byte{1}},
+		{ActorID: "operator-b", ApprovalID: "approval-b", Signature: []byte{2}},
+	}
+	if _, err := manager.Activate(context.Background(), "bank-participant", "bank-key-v1", SchemeBIP340, approvals[:1]); err == nil {
+		t.Fatal("single approval must not activate an institutional key")
+	}
+	metadata, err := manager.Activate(context.Background(), "bank-participant", "bank-key-v1", SchemeBIP340, approvals)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if metadata.State != KeyActive || metadata.ParticipantID != "bank-participant" {
+		t.Fatalf("unexpected institutional key metadata: %+v", metadata)
+	}
+	if err := manager.Revoke(context.Background(), "bank-key-v1", approvals); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := registry.lookup("bank-key-v1", SchemeBIP340); ok {
+		t.Fatal("revoked key remains available to verifiers")
+	}
+}
