@@ -28,10 +28,10 @@ Reference: https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki
 - Aggregation: same-message aggregate signatures are supported; every key must first be registered with a valid POP.
 - HSM signing is delegated through a mechanism string that identifies the BLS ciphersuite; the HSM vendor must implement that mechanism correctly.
 
-The ciphersuite is pinned to Section 4.2.3 of IRTF CFRG draft-irtf-cfrg-bls-signature-07. This is an active Internet-Draft, not a final RFC or a formal IETF standard. Its Appendix B currently marks test vectors as TBA, so the project does not claim an official IETF BLS signature vector exists. Tests currently cover deterministic key generation, POP registration, sign/verify, aggregation, wrong-message rejection, and subgroup validation through blst. Before production, import and run a version-pinned upstream conformance corpus and obtain an independent cryptographic review.
+The ciphersuite is pinned to Section 4.2.3 of IRTF CFRG draft-irtf-cfrg-bls-signature-06 to match the BLS Signature V6 compatibility claimed by blst v0.3.17. Draft-06 is an expired Internet-Draft and is not a final RFC or formal IETF standard; draft-07 is the newer active revision and must not be silently substituted. Appendix B of draft-06 marks test vectors for the minimal-public-key-size (G2-signature) variant and subgroup checks as TBA, so the project does not claim an official IETF BLS signature vector exists. Tests currently cover deterministic key generation, POP registration, sign/verify, aggregation, wrong-message rejection, and subgroup validation through blst. Before production, import and run a version-pinned upstream conformance corpus, confirm draft-07 interoperability, and obtain an independent cryptographic review. Tests currently cover deterministic key generation, POP registration, sign/verify, aggregation, wrong-message rejection, and subgroup validation through blst. Before production, import and run a version-pinned upstream conformance corpus and obtain an independent cryptographic review.
 
 References:
-- https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-07
+- https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-06
 - https://github.com/supranational/blst
 - https://github.com/ethereum/bls12-381-tests (Ethereum test suite follows an earlier draft revision; use only as an additional compatibility corpus, not as a substitute for a current normative vector set).
 
@@ -115,7 +115,7 @@ No code change in this repository can grant BI participation, regulator approval
 - [x] BI-FAST/BI-RTGS in-memory sandbox state transitions and idempotency.
 - [x] Unknown-outcome resolution and sandbox settlement reconciliation.
 - [x] Production mode hard-locked.
-- [ ] Current normative BLS official signature test vectors (draft Appendix B is TBA); run independent upstream interoperability corpus.
+- [ ] Normative BLS signature vectors for the G2-signature variant (draft-06 Appendix B is TBA); run an independent upstream interoperability corpus and confirm compatibility with active draft-07.
 - [ ] Vendor-specific HSM integration and hardware key ceremony.
 - [ ] Participant XSD/profile validation and ISO 20022 certification.
 - [ ] Official BI-FAST sandbox credentials, connector/API execution, and participant certification.
