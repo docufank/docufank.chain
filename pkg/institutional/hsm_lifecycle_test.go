@@ -47,6 +47,23 @@ func (s *lifecycleStore) Commit(ctx context.Context, expected uint64, records []
 	return s.version, nil
 }
 
+func (s *lifecycleStore) WithActiveKey(ctx context.Context, participantID, keyID string, algorithm KeyAlgorithm, fn func(InstitutionalKeyRecord) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, record := range s.records {
+		if record.KeyID == keyID && record.ParticipantID == participantID {
+			if record.State != KeyStateActive || record.Algorithm != algorithm {
+				return ErrKeyNotActive
+			}
+			return fn(cloneKeyRecord(record))
+		}
+	}
+	return ErrKeyNotFound
+}
+
 type lifecycleHSM struct {
 	publicKey []byte
 	signature []byte
