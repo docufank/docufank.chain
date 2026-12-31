@@ -294,6 +294,9 @@ func (m *KeyLifecycleManager) TransitionKey(
 	if err != nil {
 		return InstitutionalKeyRecord{}, fmt.Errorf("load key state: %w", err)
 	}
+	if err := validateKeySnapshot(records, m.keys); err != nil {
+		return InstitutionalKeyRecord{}, err
+	}
 	index := -1
 	for i := range records {
 		if records[i].KeyID == keyID && records[i].ParticipantID == participantID {
