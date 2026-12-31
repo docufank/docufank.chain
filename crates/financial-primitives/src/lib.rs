@@ -1,6 +1,7 @@
 //! Exact multi-currency primitives. No floating-point amounts or implicit FX.
 
 use core::fmt;
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct CurrencyCode([u8; 3]);
@@ -39,6 +40,43 @@ impl fmt::Display for CurrencyCode {
     }
 }
 
+/// A versioned, externally curated ISO 4217 metadata snapshot. The caller
+/// must source and sign the catalog from an authoritative reference-data feed.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CurrencyDefinition {
+    pub code: CurrencyCode,
+    pub exponent: u8,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CurrencyCatalog {
+    version: u32,
+    exponents: BTreeMap<CurrencyCode, u8>,
+}
+
+impl CurrencyCatalog {
+    pub fn new(version: u32, definitions: &[CurrencyDefinition]) -> Result<Self, MoneyError> {
+        if version == 0 || definitions.is_empty() || definitions.len() > 1000 {
+            return Err(MoneyError::InvalidCurrency);
+        }
+        let mut exponents = BTreeMap::new();
+        for definition in definitions {
+            if definition.exponent > 4 || exponents.insert(definition.code, definition.exponent).is_some() {
+                return Err(MoneyError::InvalidCurrency);
+            }
+        }
+        Ok(Self { version, exponents })
+    }
+
+    pub const fn version(&self) -> u32 {
+        self.version
+    }
+
+    pub fn exponent(&self, code: CurrencyCode) -> Result<u8, MoneyError> {
+        self.exponents.get(&code).copied().ok_or(MoneyError::UnsupportedCurrency)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Money {
     currency: CurrencyCode,
@@ -52,6 +90,17 @@ impl Money {
             currency,
             minor_units,
         })
+    }
+
+    /// Construct money using a versioned currency catalog. This is the
+    /// extensible path for additional ISO 4217 codes; no exponent is guessed.
+    pub fn new_with_catalog(
+        currency: CurrencyCode,
+        minor_units: i128,
+        catalog: &CurrencyCatalog,
+    ) -> Result<Self, MoneyError> {
+        catalog.exponent(currency)?;
+        Ok(Self { currency, minor_units })
     }
 
     pub const fn currency(self) -> CurrencyCode {
@@ -130,6 +179,28 @@ mod tests {
         let value = Money::new(CurrencyCode::parse("USD").unwrap(), i128::MAX).unwrap();
         let one = Money::new(CurrencyCode::parse("USD").unwrap(), 1).unwrap();
         assert_eq!(value.checked_add(one), Err(MoneyError::Overflow));
+    }
+
+    #[test]
+    fn supports_explicit_currencies_from_versioned_catalog() {
+        let chf = CurrencyCode::parse("CHF").unwrap();
+        let catalog = CurrencyCatalog::new(
+            20261231,
+            &[CurrencyDefinition { code: chf, exponent: 2 }],
+        ).unwrap();
+        let money = Money::new_with_catalog(chf, 1234, &catalog).unwrap();
+        assert_eq!(money.minor_units(), 1234);
+        assert_eq!(catalog.exponent(chf).unwrap(), 2);
+    }
+
+    #[test]
+    fn rejects_duplicate_currency_metadata() {
+        let idr = CurrencyCode::parse("IDR").unwrap();
+        let definitions = [
+            CurrencyDefinition { code: idr, exponent: 0 },
+            CurrencyDefinition { code: idr, exponent: 2 },
+        ];
+        assert_eq!(CurrencyCatalog::new(1, &definitions), Err(MoneyError::InvalidCurrency));
     }
 
     #[test]
