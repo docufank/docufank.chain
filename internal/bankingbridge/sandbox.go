@@ -47,14 +47,14 @@ type SandboxAdapter struct {
 	rail     Rail
 	config   Config
 	schnorr  SchnorrVerifier
-	bls      BLSVerifier
+	bls      BLSVerifierAPI
 	next     SandboxOutcome
 	sequence uint64
 	byKey    map[string]sandboxPayment
 	byRef    map[string]sandboxPayment
 }
 
-func NewSandboxAdapter(rail Rail, config Config, schnorr SchnorrVerifier, bls BLSVerifier) (*SandboxAdapter, error) {
+func NewSandboxAdapter(rail Rail, config Config, schnorr SchnorrVerifier, bls BLSVerifierAPI) (*SandboxAdapter, error) {
 	if rail != RailBIFAST && rail != RailBIRTGS {
 		return nil, errors.New("unsupported sandbox payment rail")
 	}
