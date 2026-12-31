@@ -137,9 +137,10 @@ func (s *SQLHSMCeremonyStore) AddApproval(ctx context.Context, id string, approv
 
 	var participant, state string
 	var payload []byte
-	err = tx.QueryRowContext(ctx, `SELECT participant_id, state, payload
+	var version int64
+	err = tx.QueryRowContext(ctx, `SELECT participant_id, state, payload, version
 		FROM docufank_hsm_ceremonies WHERE ceremony_id = $1 FOR UPDATE`, id).
-		Scan(&participant, &state, &payload)
+		Scan(&participant, &state, &payload, &version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return HSMKeyCeremony{}, ErrKeyNotFound
 	}
@@ -179,15 +180,16 @@ func (s *SQLHSMCeremonyStore) AddApproval(ctx context.Context, id string, approv
 	}
 	result, err = tx.ExecContext(ctx, `UPDATE docufank_hsm_ceremonies
 		SET payload = $1, version = version + 1, updated_at = $2
-		WHERE ceremony_id = $3 AND version = (SELECT version FROM docufank_hsm_ceremonies WHERE ceremony_id = $3)`,
-		updated, now.UTC(), id)
+		WHERE ceremony_id = $3 AND version = $4`,
+		updated, now.UTC(), id, version)
 	if err != nil {
 		return HSMKeyCeremony{}, err
 	}
-	if rows, err = result.RowsAffected(); err != nil || rows != 1 {
-		if err != nil {
-			return HSMKeyCeremony{}, err
-		}
+	rows, err = result.RowsAffected()
+	if err != nil {
+		return HSMKeyCeremony{}, err
+	}
+	if rows != 1 {
 		return HSMKeyCeremony{}, ErrHSMCeremonyState
 	}
 	if err := tx.Commit(); err != nil {
