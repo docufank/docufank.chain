@@ -244,3 +244,35 @@ At minimum, the SDK and adapters must prove that:
 - [ ] Independent penetration test findings remediated and retested.
 - [ ] Legal, privacy, compliance, regulator and participant approvals documented.
 - [ ] Production kill switch, rollback, monitoring and on-call ownership tested.
+
+
+### Phase 6D — Tamper-evident audit and audit-log recovery baseline
+
+Implemented baseline in `pkg/institutional/audit_log.go` and
+`pkg/institutional/disaster_recovery.go`:
+
+- `AuditLog` implements `AuditSink` and can be supplied directly to
+  `NewAuthorizer`.
+- Each record has a monotonic sequence, previous-record hash, structured
+  authorization event, domain-separated SHA-256 hash and Ed25519 signature.
+- Signing is injected through `AuditSigner`; the SDK verifies each returned
+  signature before append. A production adapter can delegate signing to an
+  institution-controlled HSM.
+- Appends are serialized in-process, written with append semantics, fsynced,
+  and acknowledged only after durable write. I/O failure poisons the writer.
+- Startup verification rejects altered, reordered, truncated, malformed or
+  incorrectly signed records. File growth is capped at 64 MiB.
+- Audit-only backups use AES-256-GCM encryption and a signed manifest.
+  Restore verifies signer trust, manifest, ciphertext authentication and the
+  entire audit chain before creating a new destination without overwriting it.
+- Signing and encryption key material is injected and is never persisted by
+  these helpers. Test fixtures use ephemeral software keys.
+
+**Boundaries:** this remains a single-process local file baseline, not WORM,
+multi-node, multi-region or independently anchored storage. The hash chain
+cannot prove that its newest suffix was not removed without a trusted external
+checkpoint. Backup currently covers only the audit log, not a coordinated
+snapshot of idempotency state, HSM metadata or participant registry. Production
+requires external checkpoints, replicated/WORM storage, KMS/HSM adapters,
+retention and monitoring policy, restore drills, measured RTO/RPO and
+independent security review.
