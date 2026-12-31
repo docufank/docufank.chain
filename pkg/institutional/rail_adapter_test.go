@@ -30,11 +30,11 @@ func (g *railGatewayFixture) QueryStatus(context.Context, StatusQuery) (RailSubm
 }
 
 func TestRailAdapterRequiresSandboxEnvironment(t *testing.T) {
-	_, err := NewBIFASTSandboxAdapter(&railGatewayFixture{env: EnvironmentTest, sandbox: true}, time.Second)
+	_, err := NewBIFASTSandboxAdapter(&railGatewayFixture{env: EnvironmentTest, sandbox: true}, testVerifier{}, time.Second)
 	if !errors.Is(err, ErrSandboxRequired) {
 		t.Fatalf("expected sandbox environment rejection, got %v", err)
 	}
-	_, err = NewBIRTGSSandboxAdapter(&railGatewayFixture{env: EnvironmentSandbox}, time.Second)
+	_, err = NewBIRTGSSandboxAdapter(&railGatewayFixture{env: EnvironmentSandbox}, testVerifier{}, time.Second)
 	if !errors.Is(err, ErrSandboxRequired) {
 		t.Fatalf("expected sandbox marker rejection, got %v", err)
 	}
@@ -42,7 +42,7 @@ func TestRailAdapterRequiresSandboxEnvironment(t *testing.T) {
 
 func TestRailAdapterRejectsCrossRailRequest(t *testing.T) {
 	gateway := &railGatewayFixture{env: EnvironmentSandbox, sandbox: true}
-	adapter, err := NewBIFASTSandboxAdapter(gateway, time.Second)
+	adapter, err := NewBIFASTSandboxAdapter(gateway, testVerifier{}, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestRailAdapterDoesNotRetryUnknownSubmission(t *testing.T) {
 		env: EnvironmentSandbox, sandbox: true,
 		submitErr: errors.New("connection lost after write"),
 	}
-	adapter, err := NewBIFASTSandboxAdapter(gateway, time.Second)
+	adapter, err := NewBIFASTSandboxAdapter(gateway, testVerifier{}, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestRailAdapterRejectsMismatchedStatusDigest(t *testing.T) {
 		env: EnvironmentSandbox, sandbox: true,
 		query: RailSubmission{Rail: RailBIFAST, Reference: "ref", Status: StatusSettled, DigestHex: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
 	}
-	adapter, err := NewBIFASTSandboxAdapter(gateway, time.Second)
+	adapter, err := NewBIFASTSandboxAdapter(gateway, testVerifier{}, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestRailAdapterRejectsMismatchedStatusDigest(t *testing.T) {
 
 func TestInternationalAdapterIsOnlyGenericSandboxContract(t *testing.T) {
 	gateway := &railGatewayFixture{env: EnvironmentSandbox, sandbox: true}
-	adapter, err := NewInternationalSandboxAdapter(gateway, time.Second)
+	adapter, err := NewInternationalSandboxAdapter(gateway, testVerifier{}, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
