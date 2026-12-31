@@ -215,8 +215,10 @@ func (s *SandboxAdapter) Reconcile(receipts []SettlementReceipt) ReconciliationR
 		delete(seen, reference)
 	}
 	for reference := range seen {
-		if _, known := s.byRef[reference]; !known {
+		if payment, known := s.byRef[reference]; !known {
 			report.UnexpectedAtBank = append(report.UnexpectedAtBank, reference)
+		} else if payment.State != StateSettled {
+			report.Mismatched = append(report.Mismatched, reference+":receipt-for-nonsettled-payment")
 		}
 	}
 	return report
