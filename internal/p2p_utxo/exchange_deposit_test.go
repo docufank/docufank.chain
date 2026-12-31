@@ -140,8 +140,8 @@ func TestExchangeDepositTrackerDoesNotUnconfirmStillActiveOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	deposit := ExchangeDeposit{
-		ID: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:0",
-		TxID: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+		ID:          "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:0",
+		TxID:        "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
 		OutputIndex: 0, Address: utxoblock.GenesisWalletAddress, AccountRef: "acct-opaque-05",
 		ValueDUF: 1000, BlockHash: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
 		BlockHeight: 10, Confirmations: 3,
