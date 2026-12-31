@@ -131,10 +131,14 @@ func TestInstitutionalKeyManagerRequiresDualControlAndRevokesKey(t *testing.T) {
 	if metadata.State != KeyActive || metadata.ParticipantID != "bank-participant" {
 		t.Fatalf("unexpected institutional key metadata: %+v", metadata)
 	}
-	if err := manager.Revoke(context.Background(), "bank-key-v1", approvals); err != nil {
+	if err := manager.Retire(context.Background(), "bank-key-v1", approvals); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := registry.lookup("bank-key-v1", SchemeBIP340); ok {
-		t.Fatal("revoked key remains available to verifiers")
+		t.Fatal("retired key remains available to verifiers")
+	}
+	metadata, ok := manager.Get("bank-key-v1")
+	if !ok || metadata.State != KeyRetired {
+		t.Fatalf("retired key metadata was not persisted in manager: %+v", metadata)
 	}
 }
