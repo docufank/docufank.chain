@@ -14,19 +14,27 @@ import (
 
 type gatewayAuditSink struct{}
 
-func (gatewayAuditSink) Append(context.Context, AuditEvent) error { return nil }
-
-type gatewayTestAdapter struct {
-	rail       Rail
-	submit     int
-	query      int
-	submitErr  error
-	submitOut  RailSubmission
-	queryOut   RailSubmission
+func (gatewayAuditSink) Append(context.Context, AuditEvent) error {
+	return nil
 }
 
-func (a *gatewayTestAdapter) Rail() Rail { return a.rail }
-func (a *gatewayTestAdapter) Environment() RailEnvironment { return EnvironmentSandbox }
+type gatewayTestAdapter struct {
+	rail      Rail
+	submit    int
+	query     int
+	submitErr error
+	submitOut RailSubmission
+	queryOut  RailSubmission
+}
+
+func (a *gatewayTestAdapter) Rail() Rail {
+	return a.rail
+}
+
+func (a *gatewayTestAdapter) Environment() RailEnvironment {
+	return EnvironmentSandbox
+}
+
 func (a *gatewayTestAdapter) Submit(_ context.Context, request PaymentRequest, _ AttestationEvidence) (RailSubmission, error) {
 	a.submit++
 	if a.submitErr != nil {
@@ -41,6 +49,7 @@ func (a *gatewayTestAdapter) Submit(_ context.Context, request PaymentRequest, _
 	}
 	return a.submitOut, nil
 }
+
 func (a *gatewayTestAdapter) QueryStatus(_ context.Context, query StatusQuery) (RailSubmission, error) {
 	a.query++
 	if a.queryOut.DigestHex == "" {
@@ -52,30 +61,46 @@ func (a *gatewayTestAdapter) QueryStatus(_ context.Context, query StatusQuery) (
 	return a.queryOut, nil
 }
 
-func fmtDigest(digest [32]byte) string { return fmt.Sprintf("%x", digest[:]) }
+func fmtDigest(digest [32]byte) string {
+	return fmt.Sprintf("%x", digest[:])
+}
 
 func newGatewayFixture(t *testing.T, adapter *gatewayTestAdapter) (*InstitutionalGateway, ServiceIdentity, PaymentRequest) {
 	t.Helper()
 	public, private, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	registry, err := NewParticipantRegistry(map[string]ed25519.PublicKey{"registry-2026": public})
-	if err != nil { t.Fatal(err) }
-	if err := registry.Apply(signedRegistry(t, private, 1)); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Apply(signedRegistry(t, private, 1)); err != nil {
+		t.Fatal(err)
+	}
 
 	authorizer, err := NewAuthorizer([]Grant{
 		{ParticipantID: "bank-a", ServiceID: "payments", Rail: RailBIFAST, Action: ActionPaymentSubmit},
 		{ParticipantID: "bank-a", ServiceID: "payments", Rail: RailBIFAST, Action: ActionPaymentStatusRead},
 	}, gatewayAuditSink{})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	store, err := OpenDurableIdempotencyStore(filepath.Join(t.TempDir(), "idempotency.json"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	resilience, err := NewResilienceManager(ResilienceConfig{
 		FailureThreshold: 3, OpenDuration: time.Second, RequestsPerSecond: 100,
 		Burst: 100, MaxConcurrent: 10, MaxScopes: 32,
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	gateway, err := NewInstitutionalGateway(registry, authorizer, store, resilience, map[Rail]RailAdapter{RailBIFAST: adapter})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	identity := ServiceIdentity{
 		participantID: "bank-a", serviceID: "payments",
@@ -95,11 +120,17 @@ func TestInstitutionalGatewaySubmitsOnceAndQueriesDuplicate(t *testing.T) {
 	gateway, identity, request := newGatewayFixture(t, adapter)
 
 	first, err := gateway.Submit(context.Background(), identity, request, AttestationEvidence{})
-	if err != nil { t.Fatal(err) }
-	if first.Status != StatusAccepted || adapter.submit != 1 { t.Fatalf("unexpected first result: %+v calls=%d", first, adapter.submit) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Status != StatusAccepted || adapter.submit != 1 {
+		t.Fatalf("unexpected first result: %+v calls=%d", first, adapter.submit)
+	}
 
 	second, err := gateway.Submit(context.Background(), identity, request, AttestationEvidence{})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if second.Status != StatusSettled || adapter.submit != 1 || adapter.query != 1 {
 		t.Fatalf("duplicate was resubmitted or not queried: %+v submit=%d query=%d", second, adapter.submit, adapter.query)
 	}
@@ -113,14 +144,18 @@ func TestInstitutionalGatewayRejectsIdentityAndTenantMismatch(t *testing.T) {
 	if _, err := gateway.Submit(context.Background(), identity, request, AttestationEvidence{}); !errors.Is(err, ErrGatewayIdentityScope) {
 		t.Fatalf("expected certificate fingerprint denial, got %v", err)
 	}
-	if adapter.submit != 0 { t.Fatal("unauthorized request reached rail adapter") }
+	if adapter.submit != 0 {
+		t.Fatal("unauthorized request reached rail adapter")
+	}
 
 	identity.certificateSHA256 = strings.Repeat("a", 64)
 	identity.participantID = "bank-b"
 	if _, err := gateway.Submit(context.Background(), identity, request, AttestationEvidence{}); !errors.Is(err, ErrGatewayIdentityScope) {
 		t.Fatalf("expected tenant identity denial, got %v", err)
 	}
-	if adapter.submit != 0 { t.Fatal("cross-tenant request reached rail adapter") }
+	if adapter.submit != 0 {
+		t.Fatal("cross-tenant request reached rail adapter")
+	}
 }
 
 func TestInstitutionalGatewayDoesNotBlindlyRetryUnknownPayment(t *testing.T) {
@@ -134,7 +169,9 @@ func TestInstitutionalGatewayDoesNotBlindlyRetryUnknownPayment(t *testing.T) {
 
 	adapter.submitErr = nil
 	resolved, err := gateway.Submit(context.Background(), identity, request, AttestationEvidence{})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if resolved.Status != StatusSettled || adapter.submit != 1 || adapter.query != 1 {
 		t.Fatalf("unknown payment was blindly resubmitted: %+v submit=%d query=%d", resolved, adapter.submit, adapter.query)
 	}
@@ -143,10 +180,14 @@ func TestInstitutionalGatewayDoesNotBlindlyRetryUnknownPayment(t *testing.T) {
 func TestInstitutionalGatewayRejectsIdempotencyDigestConflict(t *testing.T) {
 	adapter := &gatewayTestAdapter{rail: RailBIFAST}
 	gateway, identity, request := newGatewayFixture(t, adapter)
-	if _, err := gateway.Submit(context.Background(), identity, request, AttestationEvidence{}); err != nil { t.Fatal(err) }
+	if _, err := gateway.Submit(context.Background(), identity, request, AttestationEvidence{}); err != nil {
+		t.Fatal(err)
+	}
 	request.AmountMinor++
 	if _, err := gateway.Submit(context.Background(), identity, request, AttestationEvidence{}); !errors.Is(err, ErrIdempotencyConflict) {
 		t.Fatalf("expected idempotency digest conflict, got %v", err)
 	}
-	if adapter.submit != 1 { t.Fatal("conflicting payload reached rail adapter") }
+	if adapter.submit != 1 {
+		t.Fatal("conflicting payload reached rail adapter")
+	}
 }
