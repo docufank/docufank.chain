@@ -71,3 +71,14 @@ func TestPaymentStateMachine(t *testing.T) {
 		t.Fatal("settled state must be terminal")
 	}
 }
+
+func TestProductionModeRemainsLockedUntilExternalCertification(t *testing.T) {
+	config := Config{
+		Mode: ModeProduction, ParticipantID: "approved-participant",
+		ApprovalReference: "approval-reference", HSMRequired: true,
+		DualControlRequired: true, MutualTLSRequired: true, AllowLiveSubmission: true,
+	}
+	if err := config.Validate(); err == nil {
+		t.Fatal("production mode must remain locked until a certified live connector is implemented")
+	}
+}
