@@ -216,7 +216,7 @@ func (l *AuditLog) CreateCheckpoint(ctx context.Context) (AuditCheckpoint, error
 	if err != nil {
 		return AuditCheckpoint{}, err
 	}
-	message := append([]byte("DOCUFANK/INSTITUTIONAL/AUDIT-CHECKPOINT/V1\\x00"), encoded...)
+	message := append([]byte("DOCUFANK/INSTITUTIONAL/AUDIT-CHECKPOINT/V1\x00"), encoded...)
 	signature, err := l.signer.SignAudit(ctx, message)
 	if err != nil {
 		return AuditCheckpoint{}, err
@@ -252,7 +252,7 @@ func VerifyAuditCheckpoint(checkpoint AuditCheckpoint, publicKey ed25519.PublicK
 	if err != nil {
 		return ErrAuditCheckpointInvalid
 	}
-	message := append([]byte("DOCUFANK/INSTITUTIONAL/AUDIT-CHECKPOINT/V1\\x00"), encoded...)
+	message := append([]byte("DOCUFANK/INSTITUTIONAL/AUDIT-CHECKPOINT/V1\x00"), encoded...)
 	if !ed25519.Verify(publicKey, message, checkpoint.Signature) {
 		return ErrAuditCheckpointInvalid
 	}
