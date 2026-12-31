@@ -180,25 +180,6 @@ func RestoreEncryptedAuditBackup(backupPath, destinationPath string, trustedPubl
 	return writeNoReplace(destinationPath, plain)
 }
 
-func verifyAuditBytes(data []byte, publicKey ed25519.PublicKey) (uint64, string, error) {
-	if len(data) > maxAuditFileBytes {
-		return 0, "", ErrAuditLogCorrupt
-	}
-	tmp, err := os.CreateTemp("", "docufank-audit-verify-*.log")
-	if err != nil {
-		return 0, "", err
-	}
-	path := tmp.Name()
-	defer os.Remove(path)
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return 0, "", err
-	}
-	if err := tmp.Close(); err != nil {
-		return 0, "", err
-	}
-	return verifyAuditFile(path, publicKey)
-}
 
 func readBoundedFile(path string, limit int64) ([]byte, error) {
 	file, err := os.Open(path)
