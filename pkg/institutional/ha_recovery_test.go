@@ -229,7 +229,8 @@ func TestBuiltInRecoveryComponentAdapters(t *testing.T) {
 	record := IdempotencyRecord{
 		ParticipantID: "bank-a", IdempotencyKey: "payment-1",
 		DigestHex: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		Rail: RailBIFAST, Status: StatusUnknown,
+		Rail:      RailBIFAST,
+		Status:    StatusUnknown,
 	}
 	if _, _, err := store.Reserve(record); err != nil {
 		t.Fatal(err)
