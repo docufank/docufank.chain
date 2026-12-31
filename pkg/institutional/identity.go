@@ -13,16 +13,16 @@ import (
 )
 
 var (
-	ErrUnauthenticated = errors.New("institutional service identity is not authenticated")
-	ErrCertificateRevoked = errors.New("institutional client certificate is revoked")
+	ErrUnauthenticated             = errors.New("institutional service identity is not authenticated")
+	ErrCertificateRevoked          = errors.New("institutional client certificate is revoked")
 	ErrCertificateStatusUnavailable = errors.New("institutional client certificate status is unavailable")
 )
 
 type ServiceIdentity struct {
-	ParticipantID string
-	ServiceID string
+	ParticipantID     string
+	ServiceID         string
 	CertificateSHA256 string
-	NotAfter time.Time
+	NotAfter          time.Time
 }
 
 // CertificateRevocationChecker must consult the institution's current CRL,
@@ -33,8 +33,8 @@ type CertificateRevocationChecker interface {
 
 type TLSIdentityProfile struct {
 	TrustDomain string
-	Revocation CertificateRevocationChecker
-	Now func() time.Time
+	Revocation  CertificateRevocationChecker
+	Now         func() time.Time
 }
 
 // AuthenticateTLSClient maps an already completed, chain-verified mutual TLS
@@ -79,10 +79,10 @@ func AuthenticateTLSClient(ctx context.Context, state tls.ConnectionState, profi
 	}
 	fingerprint := sha256.Sum256(leaf.Raw)
 	return ServiceIdentity{
-		ParticipantID: participant,
-		ServiceID: service,
+		ParticipantID:     participant,
+		ServiceID:         service,
 		CertificateSHA256: hex.EncodeToString(fingerprint[:]),
-		NotAfter: leaf.NotAfter.UTC(),
+		NotAfter:          leaf.NotAfter.UTC(),
 	}, nil
 }
 
