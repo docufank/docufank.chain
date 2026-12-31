@@ -122,7 +122,6 @@ func depositEventID(depositID, blockHash string, state ExchangeDepositState, pre
 	return hex.EncodeToString(sum[:])
 }
 
-
 func (t *ExchangeDepositTracker) Restore(observations []ExchangeDeposit) error {
 	if t == nil {
 		return errors.New("exchange deposit tracker is nil")
@@ -200,7 +199,8 @@ func (t *ExchangeDepositTracker) Reconcile(active []ExchangeDeposit) ([]Exchange
 			exists = false
 		}
 		state := ExchangeDepositPending
-		if observed.Confirmations >= t.minConfirmations {
+		if observed.Confirmations >= t.minConfirmations ||
+			(exists && previous.Deposit.State == ExchangeDepositConfirmed) {
 			state = ExchangeDepositConfirmed
 		}
 		if exists && previous.Deposit.State == state {
