@@ -43,9 +43,10 @@ they can be observed for exchange credit.
 - It does not expose wallet unlock, signing, withdrawal, or private keys.
 - It does not automatically retry or replay financial ledger operations.
 - It is not wired to a public HTTP endpoint.
-- The tracker state is process-local and is lost on restart.
-- There is no durable event outbox, ledger transaction, or cross-process
-  idempotency store yet.
+- The standalone tracker is process-local; when used through
+  `ExchangeDepositMonitor`, it is rehydrated from the file-backed ledger on
+  every scan and after restart.
+- There is no durable transactional outbox or cross-process idempotency store.
 - It has not been integrated with an exchange partner or tested against a
   deployed node.
 
@@ -95,13 +96,19 @@ uncollectable liability.
 
 ### Temporary-storage limitations
 
-The file-backed store is a single-process development implementation. It does
-not provide a cross-process lock, shared multi-node transaction isolation,
+The file-backed store is a single-process development implementation. The
+monitor restores its reorg cursor from the ledger after restart, but the store
+does not provide a cross-process lock, shared multi-node transaction isolation,
 replication, or a database-backed transactional outbox. Run only one writer
 process against a given ledger file. A checksum detects accidental corruption,
 not a malicious local rewrite. Backups and operator recovery are not yet
 implemented. Do not use this prototype to custody customer funds or credit
 real exchange accounts.
+
+Use `NewExchangeDepositMonitor` to coordinate indexer observations, tracker
+transitions, and ledger application. If a ledger write fails partway through a
+batch, the monitor restores tracker state from the ledger so the next scan can
+re-emit any unapplied transition.
 
 The storage interface is the migration seam for a future PostgreSQL adapter.
 That adapter must enforce unique event IDs and deposit transition constraints
@@ -112,5 +119,6 @@ and support serializable or equivalent row-level concurrency control.
 
 Local CI tests cover pending/no-credit, confirmed/credit, duplicate event
 idempotency, reorg reversal, restart recovery, corrupt snapshot fail-closed,
-concurrent duplicate submissions, and re-confirmation after a repeated reorg.
+concurrent duplicate submissions, restart recovery, reorg detection after
+restart, and re-confirmation after a repeated reorg.
 These tests do not establish multi-process or production durability.
