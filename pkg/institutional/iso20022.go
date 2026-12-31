@@ -319,7 +319,7 @@ func ParsePacs00200110(ctx context.Context, data []byte, validator ISO20022Schem
 		if err != nil { return ISO20022Status{}, ErrISO20022 }
 		switch token.(type) { case xml.Directive: return ISO20022Status{}, ErrISO20022 }
 	}
-	if doc.XMLNS != isoPacs002Namespace || len(doc.StatusReport.Transactions) != 1 { return ISO20022Status{}, ErrISO20022 }
+	if doc.XMLName.Space != isoPacs002Namespace || len(doc.StatusReport.Transactions) != 1 { return ISO20022Status{}, ErrISO20022 }
 	tx := doc.StatusReport.Transactions[0]
 	switch tx.Status { case "ACTC", "ACCP", "ACSP", "ACSC", "ACCC", "RJCT", "PDNG": default: return ISO20022Status{}, fmt.Errorf("%w: unsupported transaction status", ErrISO20022) }
 	if !validToken(doc.StatusReport.OriginalGroup.MessageID, 35) ||
@@ -348,31 +348,31 @@ type ISO20022Return struct {
 	ReasonCode                  string
 }
 
+type isoPacs004Transaction struct {
+	ReturnID string `xml:"RtrId"`
+	OriginalGroup struct {
+		MessageID string `xml:"OrgnlMsgId"`
+		DefinitionID string `xml:"OrgnlMsgNmId"`
+	} `xml:"OrgnlGrpInf"`
+	OriginalTransaction struct {
+		OriginalInstructionID string `xml:"OrgnlInstrId,omitempty"`
+		OriginalEndToEndID string `xml:"OrgnlEndToEndId"`
+		OriginalTransactionID string `xml:"OrgnlTxId,omitempty"`
+	} `xml:"OrgnlTx"`
+	Amount isoAmount `xml:"RtrdIntrBkSttlmAmt"`
+	Reason struct { Code string `xml:"RtrRsnInf>Rsn>Cd"` } `xml:"RtrRsnInf"`
+}
+
 type isoPacs004Document struct {
 	XMLName xml.Name `xml:"Document"`
-	XMLNS   string   `xml:"xmlns,attr"`
+	XMLNS string `xml:"xmlns,attr"`
 	Return struct {
 		GroupHeader struct {
 			MessageID string `xml:"MsgId"`
 			CreatedAt string `xml:"CreDtTm"`
 			Count string `xml:"NbOfTxs"`
 		} `xml:"GrpHdr"`
-		Transactions []struct {
-			ReturnID string `xml:"RtrId"`
-			OriginalGroup struct {
-				MessageID string `xml:"OrgnlMsgId"`
-				DefinitionID string `xml:"OrgnlMsgNmId"`
-			} `xml:"OrgnlGrpInf"`
-			OriginalTransaction struct {
-				OriginalInstructionID string `xml:"OrgnlInstrId"`
-				OriginalEndToEndID string `xml:"OrgnlEndToEndId"`
-				OriginalTransactionID string `xml:"OrgnlTxId"`
-			} `xml:"OrgnlTxId"`
-			Amount isoAmount `xml:"RtrdIntrBkSttlmAmt"`
-			Reason struct {
-				Code string `xml:"RtrRsnInf>Rsn>Cd"`
-			} `xml:"RtrRsnInf"`
-		} `xml:"TxInf"`
+		Transactions []isoPacs004Transaction `xml:"TxInf"`
 	} `xml:"PmtRtr"`
 }
 
@@ -408,20 +408,7 @@ func BuildPacs00400109(ctx context.Context, paymentReturn ISO20022Return, profil
 	doc.Return.GroupHeader.MessageID = header.MessageID
 	doc.Return.GroupHeader.CreatedAt = header.CreatedAt.UTC().Format(time.RFC3339Nano)
 	doc.Return.GroupHeader.Count = "1"
-	var tx struct {
-		ReturnID string `xml:"RtrId"`
-		OriginalGroup struct {
-			MessageID string `xml:"OrgnlMsgId"`
-			DefinitionID string `xml:"OrgnlMsgNmId"`
-		} `xml:"OrgnlGrpInf"`
-		OriginalTransaction struct {
-			OriginalInstructionID string `xml:"OrgnlInstrId,omitempty"`
-			OriginalEndToEndID string `xml:"OrgnlEndToEndId"`
-			OriginalTransactionID string `xml:"OrgnlTxId,omitempty"`
-		} `xml:"OrgnlTxId"`
-		Amount isoAmount `xml:"RtrdIntrBkSttlmAmt"`
-		Reason struct { Code string `xml:"RtrRsnInf>Rsn>Cd"` } `xml:"RtrRsnInf"`
-	}
+	var tx isoPacs004Transaction
 	tx.ReturnID = paymentReturn.ReturnID
 	tx.OriginalGroup.MessageID = paymentReturn.OriginalMessageID
 	tx.OriginalGroup.DefinitionID = paymentReturn.OriginalMessageDefinitionID
