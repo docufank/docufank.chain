@@ -1,6 +1,7 @@
 package institutional
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
@@ -63,11 +64,12 @@ type SignedParticipantRegistry struct {
 }
 
 type ParticipantRegistry struct {
-	mu      sync.RWMutex
-	keys    map[string]ed25519.PublicKey
-	payload ParticipantRegistryPayload
-	loaded  bool
-	now     func() time.Time
+	mu         sync.RWMutex
+	keys       map[string]ed25519.PublicKey
+	payload    ParticipantRegistryPayload
+	loaded     bool
+	now        func() time.Time
+	repository ParticipantRegistryRepository
 }
 
 func NewParticipantRegistry(trustKeys map[string]ed25519.PublicKey) (*ParticipantRegistry, error) {
@@ -96,7 +98,19 @@ func registrySigningBytes(payload ParticipantRegistryPayload) ([]byte, error) {
 // window, deterministic ordering and monotonic version before replacing the
 // in-memory snapshot. Persistence/replication is delegated to the host service.
 func (r *ParticipantRegistry) Apply(snapshot SignedParticipantRegistry) error {
-	if r == nil || !validToken(snapshot.KeyID, 128) || len(snapshot.Signature) != ed25519.SignatureSize {
+	return r.ApplyContext(context.Background(), snapshot)
+}
+
+// ApplyContext verifies a signed snapshot and persists it with compare-and-swap
+// before making it visible to readers. A failed durable commit leaves the
+// in-memory view unchanged.
+func (r *ParticipantRegistry) ApplyContext(ctx context.Context, snapshot SignedParticipantRegistry) error {
+	if r == nil || ctx == nil || !validToken(snapshot.KeyID, 128) || len(snapshot.Signature) != ed25519.SignatureSize {
+		return ErrRegistrySignature
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 		return ErrRegistrySignature
 	}
 	r.mu.Lock()
@@ -124,6 +138,15 @@ func (r *ParticipantRegistry) Apply(snapshot SignedParticipantRegistry) error {
 	}
 	if !ed25519.Verify(key, message, snapshot.Signature) {
 		return ErrRegistrySignature
+	}
+	if r.repository != nil {
+		expectedVersion := uint64(0)
+		if r.loaded {
+			expectedVersion = r.payload.Version
+		}
+		if err := r.repository.CompareAndSwap(ctx, expectedVersion, snapshot); err != nil {
+			return err
+		}
 	}
 	r.payload = cloneRegistryPayload(p)
 	r.loaded = true
