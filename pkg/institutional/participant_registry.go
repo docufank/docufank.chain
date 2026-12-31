@@ -58,8 +58,8 @@ type ParticipantRegistryPayload struct {
 
 type SignedParticipantRegistry struct {
 	Payload   ParticipantRegistryPayload `json:"payload"`
-	KeyID     string                      `json:"key_id"`
-	Signature []byte                      `json:"signature"`
+	KeyID     string                     `json:"key_id"`
+	Signature []byte                     `json:"signature"`
 }
 
 type ParticipantRegistry struct {
