@@ -25,7 +25,7 @@ var (
 	ErrAuditLogCorrupt   = errors.New("tamper-evident audit log is corrupt")
 	ErrAuditLogPoisoned  = errors.New("audit log writer is poisoned after an I/O failure")
 	ErrAuditEventInvalid = errors.New("invalid audit event")
-	ErrAuditLogCapacity = errors.New("audit log reached its configured file size limit")
+	ErrAuditLogCapacity  = errors.New("audit log reached its configured file size limit")
 )
 
 type auditRecordPayload struct {
