@@ -122,14 +122,18 @@ func (s *MemoryHAStore) Acquire(ctx context.Context, resource, owner string, ttl
 		ttl < time.Second || ttl > 5*time.Minute {
 		return HALease{}, errors.New("invalid lease acquisition")
 	}
-	if err := ctx.Err(); err != nil { return HALease{}, err }
+	if err := ctx.Err(); err != nil {
+		return HALease{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now().UTC()
 	if current, ok := s.leases[resource]; ok && now.Before(current.ExpiresAt) {
 		return HALease{}, ErrLeaseHeld
 	}
-	if s.epochs[resource] == ^uint64(0) { return HALease{}, errors.New("fencing token exhausted") }
+	if s.epochs[resource] == ^uint64(0) {
+		return HALease{}, errors.New("fencing token exhausted")
+	}
 	s.epochs[resource]++
 	lease := HALease{Resource: resource, Owner: owner, Token: s.epochs[resource], ExpiresAt: now.Add(ttl)}
 	s.leases[resource] = lease
@@ -140,7 +144,9 @@ func (s *MemoryHAStore) Renew(ctx context.Context, lease HALease, ttl time.Durat
 	if s == nil || ctx == nil || ttl < time.Second || ttl > 5*time.Minute {
 		return HALease{}, errors.New("invalid lease renewal")
 	}
-	if err := ctx.Err(); err != nil { return HALease{}, err }
+	if err := ctx.Err(); err != nil {
+		return HALease{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current, ok := s.leases[lease.Resource]
@@ -155,19 +161,29 @@ func (s *MemoryHAStore) Renew(ctx context.Context, lease HALease, ttl time.Durat
 }
 
 func (s *MemoryHAStore) Release(ctx context.Context, lease HALease) error {
-	if s == nil || ctx == nil { return errors.New("lease store and context are required") }
-	if err := ctx.Err(); err != nil { return err }
+	if s == nil || ctx == nil {
+		return errors.New("lease store and context are required")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current, ok := s.leases[lease.Resource]
-	if !ok || current.Owner != lease.Owner || current.Token != lease.Token { return ErrLeaseLost }
+	if !ok || current.Owner != lease.Owner || current.Token != lease.Token {
+		return ErrLeaseLost
+	}
 	delete(s.leases, lease.Resource)
 	return nil
 }
 
 func (s *MemoryHAStore) Validate(ctx context.Context, lease HALease) error {
-	if s == nil || ctx == nil { return errors.New("lease store and context are required") }
-	if err := ctx.Err(); err != nil { return err }
+	if s == nil || ctx == nil {
+		return errors.New("lease store and context are required")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current, ok := s.leases[lease.Resource]
@@ -183,7 +199,9 @@ func (s *MemoryHAStore) ApplyFenced(ctx context.Context, lease HALease, operatio
 	if s == nil || ctx == nil || !validToken(operationID, 128) || len(payload) == 0 {
 		return false, errors.New("invalid fenced operation")
 	}
-	if err := ctx.Err(); err != nil { return false, err }
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current, ok := s.leases[lease.Resource]
@@ -195,7 +213,9 @@ func (s *MemoryHAStore) ApplyFenced(ctx context.Context, lease HALease, operatio
 	digest := sha256.Sum256(payload)
 	key := lease.Resource + "\x00" + operationID
 	if previous, exists := s.operations[key]; exists {
-		if previous != digest { return false, ErrFencedOperationConflict }
+		if previous != digest {
+			return false, ErrFencedOperationConflict
+		}
 		return true, nil
 	}
 	s.operations[key] = digest
@@ -241,24 +261,42 @@ type AuditLogRecoveryComponent struct {
 func (c AuditLogRecoveryComponent) Name() string { return c.ID }
 
 func (c AuditLogRecoveryComponent) Snapshot(ctx context.Context) ([]byte, error) {
-	if c.Log == nil || ctx == nil { return nil, ErrRecoverySnapshotInvalid }
-	if err := ctx.Err(); err != nil { return nil, err }
+	if c.Log == nil || ctx == nil {
+		return nil, ErrRecoverySnapshotInvalid
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	c.Log.mu.Lock()
 	defer c.Log.mu.Unlock()
-	if c.Log.poisoned { return nil, ErrAuditLogPoisoned }
+	if c.Log.poisoned {
+		return nil, ErrAuditLogPoisoned
+	}
 	file, err := os.Open(c.Log.path)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	defer file.Close()
 	data, err := io.ReadAll(io.LimitReader(file, maxAuditFileBytes+1))
-	if err != nil { return nil, err }
-	if len(data) == 0 || len(data) > maxAuditFileBytes { return nil, ErrAuditLogCorrupt }
-	if _, _, err := verifyAuditBytes(data, c.Log.publicKey); err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
+	if len(data) == 0 || len(data) > maxAuditFileBytes {
+		return nil, ErrAuditLogCorrupt
+	}
+	if _, _, err := verifyAuditBytes(data, c.Log.publicKey); err != nil {
+		return nil, err
+	}
 	return data, nil
 }
 
 func (c AuditLogRecoveryComponent) ValidateSnapshot(ctx context.Context, data []byte) error {
-	if c.Log == nil || ctx == nil || len(data) == 0 || len(data) > maxAuditFileBytes { return ErrRecoverySnapshotInvalid }
-	if err := ctx.Err(); err != nil { return err }
+	if c.Log == nil || ctx == nil || len(data) == 0 || len(data) > maxAuditFileBytes {
+		return ErrRecoverySnapshotInvalid
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	_, _, err := verifyAuditBytes(data, c.Log.publicKey)
 	return err
 }
@@ -271,36 +309,60 @@ type IdempotencyRecoveryComponent struct {
 func (c IdempotencyRecoveryComponent) Name() string { return c.ID }
 
 func (c IdempotencyRecoveryComponent) Snapshot(ctx context.Context) ([]byte, error) {
-	if c.Store == nil || ctx == nil { return nil, ErrRecoverySnapshotInvalid }
-	if err := ctx.Err(); err != nil { return nil, err }
+	if c.Store == nil || ctx == nil {
+		return nil, ErrRecoverySnapshotInvalid
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	c.Store.mu.Lock()
 	defer c.Store.mu.Unlock()
 	records := make([]IdempotencyRecord, 0, len(c.Store.records))
 	for _, record := range c.Store.records { records = append(records, record) }
 	sortIdempotencyRecords(records)
 	checksum, err := snapshotChecksum(records)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	data, err := json.Marshal(idempotencySnapshot{Version: 1, Records: records, Checksum: checksum})
-	if err != nil || len(data) == 0 || len(data) > 32<<20 { return nil, ErrRecoverySnapshotInvalid }
+	if err != nil || len(data) == 0 || len(data) > 32<<20 {
+		return nil, ErrRecoverySnapshotInvalid
+	}
 	return data, nil
 }
 
 func (c IdempotencyRecoveryComponent) ValidateSnapshot(ctx context.Context, data []byte) error {
-	if c.Store == nil || ctx == nil || len(data) == 0 || len(data) > 32<<20 { return ErrRecoverySnapshotInvalid }
-	if err := ctx.Err(); err != nil { return err }
+	if c.Store == nil || ctx == nil || len(data) == 0 || len(data) > 32<<20 {
+		return ErrRecoverySnapshotInvalid
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	var snapshot idempotencySnapshot
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&snapshot); err != nil { return ErrRecoverySnapshotInvalid }
-	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) { return ErrRecoverySnapshotInvalid }
-	if snapshot.Version != 1 { return ErrRecoverySnapshotInvalid }
+	if err := decoder.Decode(&snapshot); err != nil {
+		return ErrRecoverySnapshotInvalid
+	}
+	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
+		return ErrRecoverySnapshotInvalid
+	}
+	if snapshot.Version != 1 {
+		return ErrRecoverySnapshotInvalid
+	}
 	checksum, err := snapshotChecksum(snapshot.Records)
-	if err != nil || checksum != snapshot.Checksum { return ErrRecoverySnapshotInvalid }
+	if err != nil || checksum != snapshot.Checksum {
+		return ErrRecoverySnapshotInvalid
+	}
 	seen := make(map[string]struct{}, len(snapshot.Records))
 	for _, record := range snapshot.Records {
-		if err := validateIdempotencyRecord(record); err != nil { return err }
+		if err := validateIdempotencyRecord(record); err != nil {
+			return err
+		}
 		key := idempotencyMapKey(record.ParticipantID, record.IdempotencyKey)
-		if _, exists := seen[key]; exists { return ErrRecoverySnapshotInvalid }
+		if _, exists := seen[key]; exists {
+			return ErrRecoverySnapshotInvalid
+		}
 		seen[key] = struct{}{}
 	}
 	return nil
@@ -312,12 +374,16 @@ type VerifiedRecoverySnapshot struct {
 }
 
 func (s *VerifiedRecoverySnapshot) CreatedAt() time.Time {
-	if s == nil { return time.Time{} }
+	if s == nil {
+		return time.Time{}
+	}
 	return s.createdAt
 }
 
 func (s *VerifiedRecoverySnapshot) ComponentNames() []string {
-	if s == nil { return nil }
+	if s == nil {
+		return nil
+	}
 	names := make([]string, 0, len(s.components))
 	for name := range s.components { names = append(names, name) }
 	sort.Strings(names)
@@ -325,7 +391,9 @@ func (s *VerifiedRecoverySnapshot) ComponentNames() []string {
 }
 
 func (s *VerifiedRecoverySnapshot) Component(name string) ([]byte, bool) {
-	if s == nil { return nil, false }
+	if s == nil {
+		return nil, false
+	}
 	data, ok := s.components[name]
 	return append([]byte(nil), data...), ok
 }
@@ -335,12 +403,20 @@ func CreateCoordinatedBackup(ctx context.Context, barrier SnapshotBarrier, compo
 		return nil, ErrRecoverySnapshotInvalid
 	}
 	publicKey := signer.PublicKey()
-	if len(publicKey) != ed25519.PublicKeySize { return nil, ErrRecoverySnapshotInvalid }
+	if len(publicKey) != ed25519.PublicKeySize {
+		return nil, ErrRecoverySnapshotInvalid
+	}
 	release, err := barrier.Quiesce(ctx)
-	if err != nil { return nil, err }
-	if release == nil { return nil, errors.New("snapshot barrier returned no release function") }
+	if err != nil {
+		return nil, err
+	}
+	if release == nil {
+		return nil, errors.New("snapshot barrier returned no release function")
+	}
 	defer release()
-	if err := ctx.Err(); err != nil { return nil, err }
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	ordered := append([]RecoveryComponent(nil), components...)
 	sort.Slice(ordered, func(i, j int) bool { return ordered[i].Name() < ordered[j].Name() })
@@ -348,29 +424,49 @@ func CreateCoordinatedBackup(ctx context.Context, barrier SnapshotBarrier, compo
 	seen := make(map[string]struct{}, len(ordered))
 	total := 0
 	for _, component := range ordered {
-		if component == nil || !validToken(component.Name(), 128) { return nil, ErrRecoverySnapshotInvalid }
+		if component == nil || !validToken(component.Name(), 128) {
+			return nil, ErrRecoverySnapshotInvalid
+		}
 		name := component.Name()
-		if _, exists := seen[name]; exists { return nil, ErrRecoverySnapshotInvalid }
+		if _, exists := seen[name]; exists {
+			return nil, ErrRecoverySnapshotInvalid
+		}
 		seen[name] = struct{}{}
-		if err := ctx.Err(); err != nil { return nil, err }
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		data, err := component.Snapshot(ctx)
-		if err != nil { return nil, fmt.Errorf("snapshot %s: %w", name, err) }
-		if len(data) == 0 || len(data) > maxRecoveryComponentBytes { return nil, ErrRecoverySnapshotInvalid }
+		if err != nil {
+			return nil, fmt.Errorf("snapshot %s: %w", name, err)
+		}
+		if len(data) == 0 || len(data) > maxRecoveryComponentBytes {
+			return nil, ErrRecoverySnapshotInvalid
+		}
 		total += len(data)
-		if total > maxRecoveryBackupBytes { return nil, ErrRecoverySnapshotInvalid }
+		if total > maxRecoveryBackupBytes {
+			return nil, ErrRecoverySnapshotInvalid
+		}
 		digest := sha256.Sum256(data)
 		snapshot.Components = append(snapshot.Components, recoveryComponentBlob{
 			Name: name, Data: append([]byte(nil), data...), SHA256: hex.EncodeToString(digest[:]),
 		})
 	}
 	plain, err := json.Marshal(snapshot)
-	if err != nil || len(plain) > maxRecoveryBackupBytes { return nil, ErrRecoverySnapshotInvalid }
+	if err != nil || len(plain) > maxRecoveryBackupBytes {
+		return nil, ErrRecoverySnapshotInvalid
+	}
 	block, err := aes.NewCipher(encryptionKey)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	aead, err := cipher.NewGCM(block)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	nonce := make([]byte, aead.NonceSize())
-	if _, err := io.ReadFull(rand.Reader, nonce); err != nil { return nil, err }
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return nil, err
+	}
 	ciphertext := aead.Seal(nil, nonce, plain, []byte("DOCUFANK/INSTITUTIONAL/COORDINATED-BACKUP/V1"))
 	hash := sha256.Sum256(ciphertext)
 	envelope := coordinatedBackupEnvelope{
@@ -378,15 +474,21 @@ func CreateCoordinatedBackup(ctx context.Context, barrier SnapshotBarrier, compo
 		CiphertextHash: hex.EncodeToString(hash[:]),
 	}
 	message, err := coordinatedBackupSigningMessage(envelope)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	signature, err := signer.SignAudit(ctx, message)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	if len(signature) != ed25519.SignatureSize || !ed25519.Verify(publicKey, message, signature) {
 		return nil, errors.New("backup signer returned an invalid signature")
 	}
 	envelope.Signature = signature
 	encoded, err := json.Marshal(envelope)
-	if err != nil || len(encoded) > maxRecoveryBackupBytes { return nil, ErrRecoverySnapshotInvalid }
+	if err != nil || len(encoded) > maxRecoveryBackupBytes {
+		return nil, ErrRecoverySnapshotInvalid
+	}
 	return encoded, nil
 }
 
@@ -395,51 +497,91 @@ func VerifyCoordinatedBackup(ctx context.Context, encoded, encryptionKey []byte,
 		len(encryptionKey) != 32 || len(publicKey) != ed25519.PublicKeySize || len(components) == 0 {
 		return nil, ErrRecoverySnapshotInvalid
 	}
-	if err := ctx.Err(); err != nil { return nil, err }
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	var envelope coordinatedBackupEnvelope
 	decoder := json.NewDecoder(bytes.NewReader(encoded))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&envelope); err != nil { return nil, ErrRecoverySnapshotInvalid }
-	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) { return nil, ErrRecoverySnapshotInvalid }
+	if err := decoder.Decode(&envelope); err != nil {
+		return nil, ErrRecoverySnapshotInvalid
+	}
+	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
+		return nil, ErrRecoverySnapshotInvalid
+	}
 	if envelope.Version != recoveryBackupVersion || len(envelope.Signature) != ed25519.SignatureSize {
 		return nil, ErrRecoverySnapshotInvalid
 	}
 	hash := sha256.Sum256(envelope.Ciphertext)
-	if hex.EncodeToString(hash[:]) != envelope.CiphertextHash { return nil, ErrRecoverySnapshotInvalid }
+	if hex.EncodeToString(hash[:]) != envelope.CiphertextHash {
+		return nil, ErrRecoverySnapshotInvalid
+	}
 	message, err := coordinatedBackupSigningMessage(envelope)
-	if err != nil || !ed25519.Verify(publicKey, message, envelope.Signature) { return nil, ErrRecoverySnapshotInvalid }
+	if err != nil || !ed25519.Verify(publicKey, message, envelope.Signature) {
+		return nil, ErrRecoverySnapshotInvalid
+	}
 	block, err := aes.NewCipher(encryptionKey)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	aead, err := cipher.NewGCM(block)
-	if err != nil { return nil, err }
-	if len(envelope.Nonce) != aead.NonceSize() { return nil, ErrRecoverySnapshotInvalid }
+	if err != nil {
+		return nil, err
+	}
+	if len(envelope.Nonce) != aead.NonceSize() {
+		return nil, ErrRecoverySnapshotInvalid
+	}
 	plain, err := aead.Open(nil, envelope.Nonce, envelope.Ciphertext, []byte("DOCUFANK/INSTITUTIONAL/COORDINATED-BACKUP/V1"))
-	if err != nil { return nil, ErrRecoverySnapshotInvalid }
-	if len(plain) > maxRecoveryBackupBytes { return nil, ErrRecoverySnapshotInvalid }
+	if err != nil {
+		return nil, ErrRecoverySnapshotInvalid
+	}
+	if len(plain) > maxRecoveryBackupBytes {
+		return nil, ErrRecoverySnapshotInvalid
+	}
 	var snapshot coordinatedRecoverySnapshot
 	decoder = json.NewDecoder(bytes.NewReader(plain))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&snapshot); err != nil { return nil, ErrRecoverySnapshotInvalid }
-	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) { return nil, ErrRecoverySnapshotInvalid }
-	if snapshot.Version != recoveryBackupVersion || snapshot.CreatedAt.IsZero() { return nil, ErrRecoverySnapshotInvalid }
+	if err := decoder.Decode(&snapshot); err != nil {
+		return nil, ErrRecoverySnapshotInvalid
+	}
+	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
+		return nil, ErrRecoverySnapshotInvalid
+	}
+	if snapshot.Version != recoveryBackupVersion || snapshot.CreatedAt.IsZero() {
+		return nil, ErrRecoverySnapshotInvalid
+	}
 
 	expected := make(map[string]RecoveryComponent, len(components))
 	for _, component := range components {
-		if component == nil || !validToken(component.Name(), 128) { return nil, ErrRecoverySnapshotInvalid }
-		if _, exists := expected[component.Name()]; exists { return nil, ErrRecoverySnapshotInvalid }
+		if component == nil || !validToken(component.Name(), 128) {
+			return nil, ErrRecoverySnapshotInvalid
+		}
+		if _, exists := expected[component.Name()]; exists {
+			return nil, ErrRecoverySnapshotInvalid
+		}
 		expected[component.Name()] = component
 	}
-	if len(snapshot.Components) != len(expected) { return nil, ErrRecoverySnapshotInvalid }
+	if len(snapshot.Components) != len(expected) {
+		return nil, ErrRecoverySnapshotInvalid
+	}
 	verified := &VerifiedRecoverySnapshot{createdAt: snapshot.CreatedAt, components: make(map[string][]byte, len(expected))}
 	previousName := ""
 	for _, blob := range snapshot.Components {
-		if blob.Name <= previousName { return nil, ErrRecoverySnapshotInvalid }
+		if blob.Name <= previousName {
+			return nil, ErrRecoverySnapshotInvalid
+		}
 		previousName = blob.Name
 		component, ok := expected[blob.Name]
-		if !ok || len(blob.Data) == 0 || len(blob.Data) > maxRecoveryComponentBytes { return nil, ErrRecoverySnapshotInvalid }
+		if !ok || len(blob.Data) == 0 || len(blob.Data) > maxRecoveryComponentBytes {
+			return nil, ErrRecoverySnapshotInvalid
+		}
 		digest := sha256.Sum256(blob.Data)
-		if hex.EncodeToString(digest[:]) != blob.SHA256 { return nil, ErrRecoverySnapshotInvalid }
-		if err := ctx.Err(); err != nil { return nil, err }
+		if hex.EncodeToString(digest[:]) != blob.SHA256 {
+			return nil, ErrRecoverySnapshotInvalid
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if err := component.ValidateSnapshot(ctx, blob.Data); err != nil {
 			return nil, fmt.Errorf("validate recovery component %s: %w", blob.Name, err)
 		}
@@ -453,7 +595,9 @@ func coordinatedBackupSigningMessage(envelope coordinatedBackupEnvelope) ([]byte
 		return nil, ErrRecoverySnapshotInvalid
 	}
 	hash, err := hex.DecodeString(envelope.CiphertextHash)
-	if err != nil || len(hash) != sha256.Size { return nil, ErrRecoverySnapshotInvalid }
+	if err != nil || len(hash) != sha256.Size {
+		return nil, ErrRecoverySnapshotInvalid
+	}
 	message := append([]byte("DOCUFANK/INSTITUTIONAL/COORDINATED-BACKUP-SIGNATURE/V1\x00"), byte(envelope.Version))
 	message = append(message, envelope.Nonce...)
 	message = append(message, hash...)
