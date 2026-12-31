@@ -1,7 +1,7 @@
 package p2p_utxo
 
 import (
-	"testing"
+	"testing"\n\t"sync"
 
 	"github.com/docufank/docufank.chain/internal/utxoblock"
 )
@@ -89,5 +89,46 @@ func TestExchangeIndexerExtractsMonitoredNonCoinbaseOutputs(t *testing.T) {
 	}
 	if _, err := indexer.ExchangeDepositOutputs(map[string]string{"invalid": "acct"}, uint64(len(db.Blocks)-1)); err == nil {
 		t.Fatal("invalid monitored address must fail")
+	}
+}
+
+func TestExchangeDepositTrackerConcurrentObservationEmitsOnce(t *testing.T) {
+	tracker, err := NewExchangeDepositTracker(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deposit := ExchangeDeposit{
+		ID: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc:0",
+		TxID: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+		OutputIndex: 0, Address: utxoblock.GenesisWalletAddress, AccountRef: "acct-opaque-04",
+		ValueDUF: 1000, BlockHash: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+		BlockHeight: 2, Confirmations: 1,
+	}
+
+	const callers = 24
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	emitted := 0
+	errs := make([]error, 0)
+	for i := 0; i < callers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			events, reconcileErr := tracker.Reconcile([]ExchangeDeposit{deposit})
+			mu.Lock()
+			defer mu.Unlock()
+			if reconcileErr != nil {
+				errs = append(errs, reconcileErr)
+				return
+			}
+			emitted += len(events)
+		}()
+	}
+	close(start)
+	wg.Wait()
+	if len(errs) != 0 || emitted != 1 {
+		t.Fatalf("concurrent reconciliation emitted %d events with errors %v; want exactly one event", emitted, errs)
 	}
 }
