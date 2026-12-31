@@ -49,13 +49,13 @@ type AuditSigner interface {
 }
 
 type AuditLog struct {
-	mu         sync.Mutex
-	path       string
-	signer     AuditSigner
-	publicKey  ed25519.PublicKey
-	sequence   uint64
-	tailHash   string
-	poisoned   bool
+	mu        sync.Mutex
+	path      string
+	signer    AuditSigner
+	publicKey ed25519.PublicKey
+	sequence  uint64
+	tailHash  string
+	poisoned  bool
 }
 
 func OpenAuditLog(path string, signer AuditSigner) (*AuditLog, error) {
