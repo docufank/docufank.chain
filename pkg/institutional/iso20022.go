@@ -335,3 +335,111 @@ func ParsePacs00200110(ctx context.Context, data []byte, validator ISO20022Schem
 		ReasonCode: tx.Reason.Code,
 	}, nil
 }
+
+type ISO20022Return struct {
+	OriginalMessageID           string
+	OriginalMessageDefinitionID string
+	OriginalInstructionID       string
+	OriginalEndToEndID          string
+	OriginalTransactionID       string
+	ReturnID                    string
+	AmountMinor                 int64
+	Currency                    string
+	ReasonCode                  string
+}
+
+type isoPacs004Document struct {
+	XMLName xml.Name `xml:"Document"`
+	XMLNS   string   `xml:"xmlns,attr"`
+	Return struct {
+		GroupHeader struct {
+			MessageID string `xml:"MsgId"`
+			CreatedAt string `xml:"CreDtTm"`
+			Count string `xml:"NbOfTxs"`
+		} `xml:"GrpHdr"`
+		Transactions []struct {
+			ReturnID string `xml:"RtrId"`
+			OriginalGroup struct {
+				MessageID string `xml:"OrgnlMsgId"`
+				DefinitionID string `xml:"OrgnlMsgNmId"`
+			} `xml:"OrgnlGrpInf"`
+			OriginalTransaction struct {
+				OriginalInstructionID string `xml:"OrgnlInstrId"`
+				OriginalEndToEndID string `xml:"OrgnlEndToEndId"`
+				OriginalTransactionID string `xml:"OrgnlTxId"`
+			} `xml:"OrgnlTxId"`
+			Amount isoAmount `xml:"RtrdIntrBkSttlmAmt"`
+			Reason struct {
+				Code string `xml:"RtrRsnInf>Rsn>Cd"`
+			} `xml:"RtrRsnInf"`
+		} `xml:"TxInf"`
+	} `xml:"PmtRtr"`
+}
+
+// BuildPacs00400109 creates a single-transaction payment return. The caller
+// must supply the original bank message references and participant-approved
+// return reason; this function never infers a return from a blockchain event.
+func BuildPacs00400109(ctx context.Context, paymentReturn ISO20022Return, profile ISO20022Profile, header ISO20022Header, validator ISO20022SchemaValidator) (ISO20022Message, error) {
+	if ctx == nil || validator == nil {
+		return ISO20022Message{}, fmt.Errorf("%w: context and participant XSD validator are required", ErrISO20022)
+	}
+	if err := validISOProfile(profile, ISO20022Pacs00400109); err != nil {
+		return ISO20022Message{}, err
+	}
+	if err := validateISOHeader(header, ISO20022Pacs00400109); err != nil {
+		return ISO20022Message{}, err
+	}
+	if !validToken(paymentReturn.OriginalMessageID, 35) ||
+		!validToken(paymentReturn.OriginalMessageDefinitionID, 35) ||
+		!validToken(paymentReturn.OriginalEndToEndID, 35) ||
+		!validToken(paymentReturn.ReturnID, 35) ||
+		paymentReturn.AmountMinor <= 0 || paymentReturn.Currency != profile.Currency ||
+		!validToken(paymentReturn.ReasonCode, 4) {
+		return ISO20022Message{}, fmt.Errorf("%w: incomplete original references, amount, currency or return reason", ErrISO20022)
+	}
+	if paymentReturn.OriginalInstructionID != "" && !validToken(paymentReturn.OriginalInstructionID, 35) {
+		return ISO20022Message{}, ErrISO20022
+	}
+	if paymentReturn.OriginalTransactionID != "" && !validToken(paymentReturn.OriginalTransactionID, 35) {
+		return ISO20022Message{}, ErrISO20022
+	}
+	var doc isoPacs004Document
+	doc.XMLNS = isoPacs004Namespace
+	doc.Return.GroupHeader.MessageID = header.MessageID
+	doc.Return.GroupHeader.CreatedAt = header.CreatedAt.UTC().Format(time.RFC3339Nano)
+	doc.Return.GroupHeader.Count = "1"
+	var tx struct {
+		ReturnID string `xml:"RtrId"`
+		OriginalGroup struct {
+			MessageID string `xml:"OrgnlMsgId"`
+			DefinitionID string `xml:"OrgnlMsgNmId"`
+		} `xml:"OrgnlGrpInf"`
+		OriginalTransaction struct {
+			OriginalInstructionID string `xml:"OrgnlInstrId,omitempty"`
+			OriginalEndToEndID string `xml:"OrgnlEndToEndId"`
+			OriginalTransactionID string `xml:"OrgnlTxId,omitempty"`
+		} `xml:"OrgnlTxId"`
+		Amount isoAmount `xml:"RtrdIntrBkSttlmAmt"`
+		Reason struct { Code string `xml:"RtrRsnInf>Rsn>Cd"` } `xml:"RtrRsnInf"`
+	}
+	tx.ReturnID = paymentReturn.ReturnID
+	tx.OriginalGroup.MessageID = paymentReturn.OriginalMessageID
+	tx.OriginalGroup.DefinitionID = paymentReturn.OriginalMessageDefinitionID
+	tx.OriginalTransaction.OriginalInstructionID = paymentReturn.OriginalInstructionID
+	tx.OriginalTransaction.OriginalEndToEndID = paymentReturn.OriginalEndToEndID
+	tx.OriginalTransaction.OriginalTransactionID = paymentReturn.OriginalTransactionID
+	tx.Amount = isoAmount{Currency: profile.Currency, Value: formatISOAmount(paymentReturn.AmountMinor, profile.CurrencyExponent)}
+	tx.Reason.Code = paymentReturn.ReasonCode
+	doc.Return.Transactions = append(doc.Return.Transactions, tx)
+	bah, err := buildISOHeader(header)
+	if err != nil { return ISO20022Message{}, err }
+	document, err := marshalISO(doc)
+	if err != nil { return ISO20022Message{}, err }
+	if err := validator.Validate(ctx, ISO20022Head00100102, bah); err != nil {
+		return ISO20022Message{}, fmt.Errorf("%w: BAH XSD: %v", ErrISO20022, err)
+	}
+	if err := validator.Validate(ctx, ISO20022Pacs00400109, document); err != nil {
+		return ISO20022Message{}, fmt.Errorf("%w: pacs.004 XSD: %v", ErrISO20022, err)
+	}
+	return ISO20022Message{BusinessApplicationHeader: bah, Document: document}, nil
+}
