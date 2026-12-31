@@ -117,15 +117,15 @@ func TestAuditLogRejectsWrongSigningKeyAndInvalidEvent(t *testing.T) {
 	_, privateKey := auditTestKey(t)
 	_, wrongKey := auditTestKey(t)
 	path := filepath.Join(t.TempDir(), "audit.log")
-	if _, err := OpenAuditLog(path, testAuditSigner{privateKey: privateKey}); err != nil {
+	log, err := OpenAuditLog(path, testAuditSigner{privateKey: privateKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Append(context.Background(), auditTestEvent("request-1")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := OpenAuditLog(path, testAuditSigner{privateKey: wrongKey}); !errors.Is(err, ErrAuditLogCorrupt) {
 		t.Fatalf("expected signing key mismatch rejection, got %v", err)
-	}
-	log, err := OpenAuditLog(path, testAuditSigner{privateKey: privateKey})
-	if err != nil {
-		t.Fatal(err)
 	}
 	if err := log.Append(context.Background(), AuditEvent{ReasonCode: "bad"}); !errors.Is(err, ErrAuditEventInvalid) {
 		t.Fatalf("expected invalid event rejection, got %v", err)
