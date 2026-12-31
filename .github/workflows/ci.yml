@@ -45,6 +45,15 @@ jobs:
       - name: Run race tests for P2P and UTXO mempool
         run: go test -race ./internal/p2p_utxo/... ./internal/utxomempool/...
 
+      - name: Run banking bridge race tests
+        run: go test -race ./internal/bankingbridge/...
+
+      - name: Verify banking bridge without CGO
+        run: CGO_ENABLED=0 go test ./internal/bankingbridge/...
+
+      - name: Cross-compile banking bridge for Windows without CGO
+        run: GOOS=windows CGO_ENABLED=0 go test -c -o /tmp/bankingbridge.test.exe ./internal/bankingbridge
+
       - name: Run go vet
         run: go vet ./...
 
