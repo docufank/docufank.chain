@@ -72,6 +72,7 @@ type lifecycleHSM struct {
 	signErr   error
 	keyID     string
 	algorithm KeyAlgorithm
+	enabled   bool
 }
 
 func (h *lifecycleHSM) Health(context.Context) error { return h.healthErr }
@@ -82,6 +83,11 @@ func (h *lifecycleHSM) GenerateKey(_ context.Context, request HSMGenerateRequest
 	}
 	h.keyID, h.algorithm = request.KeyID, request.Algorithm
 	return HSMGeneratedKey{KeyID: request.KeyID, Algorithm: request.Algorithm, PublicKey: append([]byte(nil), h.publicKey...)}, nil
+}
+
+func (h *lifecycleHSM) SetKeyEnabled(_ context.Context, _ string, _ KeyAlgorithm, enabled bool) error {
+	h.enabled = enabled
+	return nil
 }
 
 func (h *lifecycleHSM) PublicKey(context.Context, string, KeyAlgorithm) ([]byte, error) {
@@ -169,8 +175,8 @@ func TestHSMKeyLifecycleProvisionActivateSignAndRevoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if active.State != KeyStateActive || active.ActivatedAt.IsZero() {
-		t.Fatalf("key did not activate: %+v", active)
+	if active.State != KeyStateActive || active.ActivatedAt.IsZero() || !hsm.enabled {
+		t.Fatalf("key did not activate in durable state and HSM: %+v enabled=%v", active, hsm.enabled)
 	}
 	signature, err := manager.Sign(context.Background(), "bank-01", pending.KeyID, KeyAlgorithmBIP340, make([]byte, 32))
 	if err != nil || string(signature) != "valid-signature" {
@@ -181,8 +187,8 @@ func TestHSMKeyLifecycleProvisionActivateSignAndRevoke(t *testing.T) {
 		context.Background(), "bank-01", pending.KeyID, "revoke-01", KeyStateRevoked,
 		lifecycleApprovals("bank-01", pending.KeyID, "revoke-01", KeyAlgorithmBIP340, KeyStateRevoked, now),
 	)
-	if err != nil || revoked.State != KeyStateRevoked {
-		t.Fatalf("revoke failed: %+v err=%v", revoked, err)
+	if err != nil || revoked.State != KeyStateRevoked || hsm.enabled {
+		t.Fatalf("revoke failed: %+v enabled=%v err=%v", revoked, hsm.enabled, err)
 	}
 	if _, err := manager.Sign(context.Background(), "bank-01", pending.KeyID, KeyAlgorithmBIP340, make([]byte, 32)); !errors.Is(err, ErrKeyNotActive) {
 		t.Fatalf("revoked key must not sign, got %v", err)
