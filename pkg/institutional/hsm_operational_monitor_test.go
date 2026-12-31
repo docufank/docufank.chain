@@ -22,7 +22,7 @@ func TestSQLHSMCeremonyStoreStaleReaderFailsClosedWithoutDatabase(t *testing.T) 
 
 func TestHSMOperationalSnapshotContainsNoIdentifierFields(t *testing.T) {
 	snapshot := HSMOperationalSnapshot{
-		CheckedAt: time.Date(2026, 12, 31, 2, 0, 0, 0, time.UTC),
+		CheckedAt:         time.Date(2026, 12, 31, 2, 0, 0, 0, time.UTC),
 		DatabaseAvailable: true, HSMAvailable: true, StaleExecuting: 2,
 		Outcome: "stale_executing",
 	}
