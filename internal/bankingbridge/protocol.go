@@ -43,13 +43,13 @@ const (
 // HSM-backed keys, dual control, and authenticated transport. These flags are
 // declarations to validate deployment configuration, not proof of approval.
 type Config struct {
-	Mode                 Mode
-	ParticipantID        string
-	ApprovalReference    string
-	HSMRequired          bool
-	DualControlRequired  bool
-	MutualTLSRequired    bool
-	AllowLiveSubmission  bool
+	Mode                Mode
+	ParticipantID       string
+	ApprovalReference   string
+	HSMRequired         bool
+	DualControlRequired bool
+	MutualTLSRequired   bool
+	AllowLiveSubmission bool
 }
 
 func DefaultConfig() Config { return Config{Mode: ModeDisabled} }
@@ -125,9 +125,9 @@ func (i Instruction) Digest() ([32]byte, error) {
 }
 
 type Signature struct {
-	Scheme      string `json:"scheme"`
-	KeyID       string `json:"key_id"`
-	Bytes       []byte `json:"bytes"`
+	Scheme string `json:"scheme"`
+	KeyID  string `json:"key_id"`
+	Bytes  []byte `json:"bytes"`
 }
 
 type DualAttestation struct {
