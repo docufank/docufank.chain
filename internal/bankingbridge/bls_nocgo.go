@@ -8,6 +8,7 @@ import (
 )
 
 const (
+	BLSProfile      = "draft-irtf-cfrg-bls-signature-06"
 	BLSSignatureDST = "BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_POP_"
 	BLSPopDST       = "BLS_POP_BLS12381G2_XMD:SHA-256_SSWU_RO_POP_"
 )
