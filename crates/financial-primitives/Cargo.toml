@@ -1,0 +1,9 @@
+[package]
+name = "docufank-financial-primitives"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Exact fixed-point currency primitives for DOCUFANK institutional services"
+
+[lib]
+path = "src/lib.rs"
