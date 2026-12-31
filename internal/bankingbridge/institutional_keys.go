@@ -91,10 +91,9 @@ func (m *InstitutionalKeyManager) Activate(ctx context.Context, participantID, k
 	if err := m.Approvals.VerifyKeyOperation(ctx, participantID, keyID, "activate", approvals); err != nil {
 		return InstitutionalKeyMetadata{}, fmt.Errorf("institutional approval verification: %w", err)
 	}
-	m.mu.RLock()
-	_, exists := m.keys[keyID]
-	m.mu.RUnlock()
-	if exists {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, exists := m.keys[keyID]; exists {
 		return InstitutionalKeyMetadata{}, errors.New("institutional key ID already exists; use a new versioned key ID")
 	}
 	publicKey, err := m.HSM.PublicKey(ctx, keyID, scheme)
@@ -119,9 +118,7 @@ func (m *InstitutionalKeyManager) Activate(ctx context.Context, participantID, k
 		KeyID: keyID, ParticipantID: participantID, Scheme: scheme,
 		PublicKey: append([]byte(nil), publicKey...), State: KeyActive, ActivatedAt: time.Now().UTC(),
 	}
-	m.mu.Lock()
 	m.keys[keyID] = metadata
-	m.mu.Unlock()
 	return metadata, nil
 }
 
