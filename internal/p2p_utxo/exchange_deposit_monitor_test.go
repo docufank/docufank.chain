@@ -4,7 +4,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/docufank/docufank.chain/internal/utxoblock"
 )
 
 func TestExchangeDepositMonitorRestoresReorgStateAfterRestart(t *testing.T) {
@@ -43,5 +42,4 @@ func TestExchangeDepositMonitorRestoresReorgStateAfterRestart(t *testing.T) {
 	if restartedLedger.BalanceDUF(confirmed.AccountRef) != 0 {
 		t.Fatalf("restart reorg must reverse prior credit, got %d", restartedLedger.BalanceDUF(confirmed.AccountRef))
 	}
-	_ = utxoblock.GenesisWalletAddress
 }
