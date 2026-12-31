@@ -16,29 +16,29 @@ import (
 const exchangeLedgerVersion uint32 = 1
 
 type ExchangeLedgerEntry struct {
-	EventID     string              `json:"event_id"`
-	DepositID   string              `json:"deposit_id"`
-	AccountRef  string              `json:"account_ref"`
-	AmountDUF   int64               `json:"amount_duf"`
-	Kind        string              `json:"kind"`
-	BlockHash   string              `json:"block_hash"`
+	EventID    string `json:"event_id"`
+	DepositID  string `json:"deposit_id"`
+	AccountRef string `json:"account_ref"`
+	AmountDUF  int64  `json:"amount_duf"`
+	Kind       string `json:"kind"`
+	BlockHash  string `json:"block_hash"`
 }
 
 type ExchangeLedgerDepositRecord struct {
-	AccountRef string              `json:"account_ref"`
+	AccountRef string               `json:"account_ref"`
 	ValueDUF   int64                `json:"value_duf"`
 	BlockHash  string               `json:"block_hash"`
 	State      ExchangeDepositState `json:"state"`
 }
 
 type ExchangeDepositLedgerSnapshot struct {
-	Version       uint32                           `json:"version"`
-	Revision      uint64                           `json:"revision"`
-	Checksum      string                           `json:"checksum"`
-	Balances      map[string]int64                 `json:"balances_duf"`
+	Version       uint32                                 `json:"version"`
+	Revision      uint64                                 `json:"revision"`
+	Checksum      string                                 `json:"checksum"`
+	Balances      map[string]int64                       `json:"balances_duf"`
 	Deposits      map[string]ExchangeLedgerDepositRecord `json:"deposits"`
-	AppliedEvents map[string]struct{}              `json:"applied_events"`
-	Entries       []ExchangeLedgerEntry            `json:"entries"`
+	AppliedEvents map[string]struct{}                    `json:"applied_events"`
+	Entries       []ExchangeLedgerEntry                  `json:"entries"`
 }
 
 // ExchangeDepositLedgerStore persists a complete ledger snapshot. Implementations
@@ -156,9 +156,9 @@ func (s *FileExchangeDepositLedgerStore) Save(snapshot ExchangeDepositLedgerSnap
 }
 
 type ExchangeDepositLedger struct {
-	mu      sync.Mutex
-	store   ExchangeDepositLedgerStore
-	state   ExchangeDepositLedgerSnapshot
+	mu    sync.Mutex
+	store ExchangeDepositLedgerStore
+	state ExchangeDepositLedgerSnapshot
 }
 
 func NewExchangeDepositLedger(store ExchangeDepositLedgerStore) (*ExchangeDepositLedger, error) {
