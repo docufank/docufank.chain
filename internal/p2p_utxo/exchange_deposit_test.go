@@ -3,7 +3,8 @@ package p2p_utxo
 import (
 	"testing"
 
-	)
+	"github.com/docufank/docufank.chain/internal/utxoblock"
+)
 
 func TestExchangeDepositTrackerPendingConfirmAndReorg(t *testing.T) {
 	tracker, err := NewExchangeDepositTracker(3)
@@ -43,7 +44,7 @@ func TestExchangeDepositTrackerReinclusionOnDifferentFork(t *testing.T) {
 	deposit := ExchangeDeposit{
 		ID: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:1",
 		TxID: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-		OutputIndex: 1, Address: "df1example", AccountRef: "acct-opaque-02",
+		OutputIndex: 1, Address: utxoblock.GenesisWalletAddress, AccountRef: "acct-opaque-02",
 		ValueDUF: 500, BlockHash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", BlockHeight: 5, Confirmations: 2,
 	}
 	if events, err := tracker.Reconcile([]ExchangeDeposit{deposit}); err != nil || len(events) != 1 || events[0].State != ExchangeDepositConfirmed {
