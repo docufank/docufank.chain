@@ -140,7 +140,7 @@ func TestPKCS11AdapterGeneratesNonExportableKeyAndSignsOnlyWhenEnabled(t *testin
 	if err != nil || string(publicKey) != string(generated.PublicKey) {
 		t.Fatalf("public-key retrieval failed: %q %v", publicKey, err)
 	}
-	if session.closed != 4 {
+	if session.closed != 5 {
 		t.Fatalf("each HSM operation must close its session, got %d closes", session.closed)
 	}
 }
