@@ -32,9 +32,9 @@ type ExchangeLedgerDepositRecord struct {
 	Address     string               `json:"address"`
 	BlockHeight uint64               `json:"block_height"`
 	EventID     string               `json:"event_id"`
-	ValueDUF   int64                `json:"value_duf"`
-	BlockHash  string               `json:"block_hash"`
-	State      ExchangeDepositState `json:"state"`
+	ValueDUF    int64                `json:"value_duf"`
+	BlockHash   string               `json:"block_hash"`
+	State       ExchangeDepositState `json:"state"`
 }
 
 type ExchangeDepositLedgerSnapshot struct {
@@ -303,7 +303,6 @@ func (l *ExchangeDepositLedger) Apply(event ExchangeDeposit) (bool, error) {
 	l.state = next
 	return true, nil
 }
-
 
 func (l *ExchangeDepositLedger) ObservedDeposits() []ExchangeDeposit {
 	if l == nil {
