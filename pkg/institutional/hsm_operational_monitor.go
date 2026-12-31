@@ -10,11 +10,11 @@ import (
 // HSMOperationalSnapshot contains bounded, non-identifying operational state.
 // It deliberately excludes participant IDs, key IDs, ceremony IDs and errors.
 type HSMOperationalSnapshot struct {
-	CheckedAt          time.Time
-	DatabaseAvailable  bool
-	HSMAvailable       bool
-	StaleExecuting     int64
-	Outcome            string
+	CheckedAt         time.Time
+	DatabaseAvailable bool
+	HSMAvailable      bool
+	StaleExecuting    int64
+	Outcome           string
 }
 
 // HSMOperationalObserver must export only bounded labels (outcome). It must
