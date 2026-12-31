@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"time"
 )
 
@@ -91,7 +90,7 @@ func (r *SQLParticipantRegistryRepository) CompareAndSwap(ctx context.Context, e
 	if r == nil || r.db == nil || ctx == nil {
 		return ErrRegistryRepositoryUnavailable
 	}
-	if expectedVersion > math.MaxInt64 || snapshot.Payload.Version == 0 || snapshot.Payload.Version > math.MaxInt64 ||
+	if expectedVersion > uint64(1<<63-1) || snapshot.Payload.Version == 0 || snapshot.Payload.Version > uint64(1<<63-1) ||
 		snapshot.Payload.Version <= expectedVersion {
 		return ErrRegistryVersion
 	}
