@@ -97,11 +97,15 @@ type KeyAuditEvent struct {
 }
 
 // KeyLifecycleStore must load a consistent snapshot and atomically commit the
-// new snapshot together with its tamper-evident audit event. A production
-// adapter should implement Commit in one database transaction.
+// new snapshot together with its tamper-evident audit event. WithActiveKey must
+// hold a read lease/transaction that prevents a lifecycle transition from
+// committing until the signing callback returns. A production adapter should
+// implement these guarantees with serializable database transactions or an
+// equivalent distributed lock/fencing mechanism.
 type KeyLifecycleStore interface {
 	Load(context.Context) (version uint64, records []InstitutionalKeyRecord, err error)
 	Commit(context.Context, uint64, []InstitutionalKeyRecord, KeyAuditEvent) (newVersion uint64, err error)
+	WithActiveKey(context.Context, string, string, KeyAlgorithm, func(InstitutionalKeyRecord) error) error
 }
 
 type KeyLifecycleManager struct {
@@ -244,7 +248,7 @@ func (m *KeyLifecycleManager) ProvisionKey(
 	}
 	if generated.KeyID != keyID || generated.Algorithm != algorithm ||
 		m.keys.ValidatePublicKey(algorithm, generated.PublicKey) != nil {
-		return InstitutionalKeyRecord{}, ErrHSMKeyMismatch
+		return InstitutionalKeyRecord{}, fmt.Errorf("%w: %w", ErrOrphanedHSMKey, ErrHSMKeyMismatch)
 	}
 	now := m.now().UTC()
 	record := InstitutionalKeyRecord{
@@ -345,42 +349,35 @@ func (m *KeyLifecycleManager) Sign(ctx context.Context, participantID, keyID str
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	_, records, err := m.store.Load(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("load key state before signing: %w", err)
-	}
-	var record *InstitutionalKeyRecord
-	for i := range records {
-		if records[i].KeyID == keyID && records[i].ParticipantID == participantID {
-			copy := cloneKeyRecord(records[i])
-			record = &copy
-			break
+	var result []byte
+	err := m.store.WithActiveKey(ctx, participantID, keyID, algorithm, func(record InstitutionalKeyRecord) error {
+		if record.State != KeyStateActive || record.Algorithm != algorithm {
+			return ErrKeyNotActive
 		}
-	}
-	if record == nil {
-		return nil, ErrKeyNotFound
-	}
-	if record.State != KeyStateActive || record.Algorithm != algorithm {
-		return nil, ErrKeyNotActive
-	}
-	if err := m.hsm.Health(ctx); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrHSMUnavailable, err)
-	}
-	publicKey, err := m.hsm.PublicKey(ctx, keyID, algorithm)
+		if err := m.hsm.Health(ctx); err != nil {
+			return fmt.Errorf("%w: %v", ErrHSMUnavailable, err)
+		}
+		publicKey, err := m.hsm.PublicKey(ctx, keyID, algorithm)
+		if err != nil {
+			return fmt.Errorf("%w: read public key: %v", ErrHSMOperation, err)
+		}
+		if !bytes.Equal(publicKey, record.PublicKey) {
+			return ErrHSMKeyMismatch
+		}
+		signature, err := m.hsm.Sign(ctx, keyID, algorithm, append([]byte(nil), digest...))
+		if err != nil {
+			return fmt.Errorf("%w: sign: %v", ErrHSMOperation, err)
+		}
+		if err := m.signature.Verify(algorithm, publicKey, digest, signature); err != nil {
+			return fmt.Errorf("%w: HSM signature did not verify", ErrKeyValidation)
+		}
+		result = append([]byte(nil), signature...)
+		return nil
+	})
 	if err != nil {
-		return nil, fmt.Errorf("%w: read public key: %v", ErrHSMOperation, err)
+		return nil, err
 	}
-	if !bytes.Equal(publicKey, record.PublicKey) {
-		return nil, ErrHSMKeyMismatch
-	}
-	signature, err := m.hsm.Sign(ctx, keyID, algorithm, append([]byte(nil), digest...))
-	if err != nil {
-		return nil, fmt.Errorf("%w: sign: %v", ErrHSMOperation, err)
-	}
-	if err := m.signature.Verify(algorithm, publicKey, digest, signature); err != nil {
-		return nil, fmt.Errorf("%w: HSM signature did not verify", ErrKeyValidation)
-	}
-	return append([]byte(nil), signature...), nil
+	return result, nil
 }
 
 func cloneKeyRecords(records []InstitutionalKeyRecord) []InstitutionalKeyRecord {
