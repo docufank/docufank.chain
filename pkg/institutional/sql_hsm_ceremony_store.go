@@ -203,9 +203,39 @@ func (s *SQLHSMCeremonyStore) SetState(ctx context.Context, id string, expected,
 	if expected == next || next == "" {
 		return ErrHSMCeremonyState
 	}
-	result, err := s.db.ExecContext(ctx, `UPDATE docufank_hsm_ceremonies
-		SET state = $1, version = version + 1, updated_at = $2
-		WHERE ceremony_id = $3 AND state = $4`, string(next), time.Now().UTC(), id, string(expected))
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var participant, state string
+	var payload []byte
+	err = tx.QueryRowContext(ctx, `SELECT participant_id, state, payload
+		FROM docufank_hsm_ceremonies WHERE ceremony_id = $1 FOR UPDATE`, id).
+		Scan(&participant, &state, &payload)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrKeyNotFound
+	}
+	if err != nil {
+		return err
+	}
+	ceremony, err := decodeHSMCeremony(payload, id, participant, state)
+	if err != nil {
+		return err
+	}
+	if ceremony.State != expected {
+		return ErrHSMCeremonyState
+	}
+	ceremony.State = next
+	updated, err := encodeHSMCeremony(ceremony)
+	if err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE docufank_hsm_ceremonies
+		SET state = $1, payload = $2, version = version + 1, updated_at = $3
+		WHERE ceremony_id = $4 AND state = $5`,
+		string(next), updated, time.Now().UTC(), id, string(expected))
 	if err != nil {
 		return err
 	}
@@ -216,7 +246,7 @@ func (s *SQLHSMCeremonyStore) SetState(ctx context.Context, id string, expected,
 	if rows != 1 {
 		return ErrHSMCeremonyState
 	}
-	return nil
+	return tx.Commit()
 }
 
 var _ HSMCeremonyStore = (*SQLHSMCeremonyStore)(nil)
