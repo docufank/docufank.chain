@@ -109,7 +109,7 @@ func newPKCS11TestBackend(t *testing.T, session *pkcs11FakeSession) *PKCS11HSMBa
 
 func TestPKCS11AdapterGeneratesNonExportableKeyAndSignsOnlyWhenEnabled(t *testing.T) {
 	session := &pkcs11FakeSession{
-		supported: map[PKCS11Mechanism]bool{PKCS11MechanismDOCUBIP340: true},
+		supported:  map[PKCS11Mechanism]bool{PKCS11MechanismDOCUBIP340: true},
 		publicKeys: make(map[string][]byte), enabled: make(map[string]bool),
 	}
 	backend := newPKCS11TestBackend(t, session)
@@ -147,7 +147,7 @@ func TestPKCS11AdapterGeneratesNonExportableKeyAndSignsOnlyWhenEnabled(t *testin
 
 func TestPKCS11AdapterRejectsUnsupportedExactMechanism(t *testing.T) {
 	session := &pkcs11FakeSession{
-		supported: map[PKCS11Mechanism]bool{},
+		supported:  map[PKCS11Mechanism]bool{},
 		publicKeys: make(map[string][]byte), enabled: make(map[string]bool),
 	}
 	backend := newPKCS11TestBackend(t, session)
