@@ -3,6 +3,7 @@
 package bankingbridge
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -37,6 +38,12 @@ func (r *KeyRegistry) RegisterBLS(keyID string, publicKey, proofOfPossession []b
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if existing, ok := r.keys[keyID]; ok {
+		if existing.Scheme == SchemeBLSPOP && bytes.Equal(existing.PublicKey, publicKey) && existing.ProofOfPossessionVerified {
+			return nil
+		}
+		return errors.New("key ID is already registered with different key material")
+	}
 	r.keys[keyID] = KeyRecord{
 		ID:                        keyID,
 		Scheme:                    SchemeBLSPOP,
