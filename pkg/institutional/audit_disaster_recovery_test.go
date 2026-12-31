@@ -172,7 +172,7 @@ func TestEncryptedAuditBackupRejectsWrongKeyAndTampering(t *testing.T) {
 	}
 	dir := t.TempDir()
 	source := filepath.Join(dir, "audit.log")
-	log, err := OpenAuditLog(source, privateKey)
+	log, err := OpenAuditLog(source, testAuditSigner{privateKey: privateKey})
 	if err != nil {
 		t.Fatal(err)
 	}
