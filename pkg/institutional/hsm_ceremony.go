@@ -342,7 +342,9 @@ func (s *MemoryHSMCeremonyStore) AddApproval(ctx context.Context, id string, app
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ceremony, ok := s.ceremonies[id]
-	if !ok { return HSMKeyCeremony{}, ErrKeyNotFound }
+	if !ok {
+		return HSMKeyCeremony{}, ErrKeyNotFound
+	}
 	if ceremony.State != HSMCeremonyDraft || !ceremony.ExpiresAt.After(now) {
 		return HSMKeyCeremony{}, ErrHSMCeremonyState
 	}
