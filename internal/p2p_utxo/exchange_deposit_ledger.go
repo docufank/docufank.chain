@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/docufank/docufank.chain/internal/wallet"
 )
 
 const exchangeLedgerVersion uint32 = 1
