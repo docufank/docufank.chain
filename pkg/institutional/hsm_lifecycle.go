@@ -113,6 +113,12 @@ type KeyLifecycleStore interface {
 	WithActiveKey(context.Context, string, string, KeyAlgorithm, func(InstitutionalKeyRecord) error) error
 }
 
+// KeyLifecycleAuditVerifier is implemented by durable stores with a signed
+// audit chain. The manager verifies it before loading key metadata.
+type KeyLifecycleAuditVerifier interface {
+	VerifyAuditChain(context.Context) error
+}
+
 type KeyLifecycleManager struct {
 	mu        sync.Mutex
 	store     KeyLifecycleStore
@@ -139,6 +145,11 @@ func NewKeyLifecycleManager(
 	}
 	if err := hsm.Health(ctx); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrHSMUnavailable, err)
+	}
+	if verifier, ok := store.(KeyLifecycleAuditVerifier); ok {
+		if err := verifier.VerifyAuditChain(ctx); err != nil {
+			return nil, fmt.Errorf("verify institutional key audit chain: %w", err)
+		}
 	}
 	_, records, err := store.Load(ctx)
 	if err != nil {
