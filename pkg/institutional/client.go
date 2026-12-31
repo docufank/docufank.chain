@@ -28,9 +28,9 @@ var (
 type Rail string
 
 const (
-	RailBIFAST  Rail = "BI-FAST"
-	RailBIRTGS  Rail = "BI-RTGS"
-	RailOther   Rail = "OTHER"
+	RailBIFAST Rail = "BI-FAST"
+	RailBIRTGS Rail = "BI-RTGS"
+	RailOther  Rail = "OTHER"
 )
 
 type Status string
