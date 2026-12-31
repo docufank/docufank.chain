@@ -30,7 +30,6 @@ type ResilienceConfig struct {
 	Burst             int
 	MaxConcurrent     int
 	MaxScopes         int
-	MaxScopes         int
 }
 
 func (c ResilienceConfig) validate() error {
