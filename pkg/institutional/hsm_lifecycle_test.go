@@ -290,3 +290,25 @@ func TestHSMKeyLifecycleDetectsPublicKeyMismatchAndOrphanedProvision(t *testing.
 		t.Fatalf("expected orphaned HSM key warning, got %v", err)
 	}
 }
+
+type lifecycleAuditVerifierStore struct {
+	*lifecycleStore
+	auditErr error
+}
+
+func (s *lifecycleAuditVerifierStore) VerifyAuditChain(context.Context) error {
+	return s.auditErr
+}
+
+func TestHSMKeyLifecycleVerifiesAuditChainBeforeLoadingKeys(t *testing.T) {
+	want := errors.New("tampered SQL audit chain")
+	store := &lifecycleAuditVerifierStore{lifecycleStore: &lifecycleStore{}, auditErr: want}
+	hsm := &lifecycleHSM{publicKey: make([]byte, 32)}
+	_, err := NewKeyLifecycleManager(
+		context.Background(), store, hsm, lifecycleApprovalVerifier{},
+		lifecycleKeyValidator{}, lifecycleSignatureVerifier{},
+	)
+	if !errors.Is(err, want) {
+		t.Fatalf("expected audit verification failure before startup, got %v", err)
+	}
+}
