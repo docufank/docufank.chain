@@ -11,37 +11,37 @@ import (
 type Action string
 
 const (
-	ActionPaymentSubmit Action = "payment.submit"
-	ActionPaymentStatusRead Action = "payment.status.read"
+	ActionPaymentSubmit      Action = "payment.submit"
+	ActionPaymentStatusRead  Action = "payment.status.read"
 	ActionReconciliationRead Action = "reconciliation.read"
-	ActionKeyRotate Action = "keys.rotate"
-	ActionParticipantAdmin Action = "participant.admin"
+	ActionKeyRotate          Action = "keys.rotate"
+	ActionParticipantAdmin   Action = "participant.admin"
 )
 
 var (
-	ErrAccessDenied = errors.New("institutional operation is not authorized")
-	ErrAuditUnavailable = errors.New("institutional audit sink unavailable")
-	ErrInvalidPolicy = errors.New("invalid institutional authorization policy")
+	ErrAccessDenied         = errors.New("institutional operation is not authorized")
+	ErrAuditUnavailable     = errors.New("institutional audit sink unavailable")
+	ErrInvalidPolicy        = errors.New("invalid institutional authorization policy")
 	ErrDualApprovalRequired = errors.New("two distinct valid approvals are required")
 )
 
 type Grant struct {
 	ParticipantID string
-	ServiceID string
-	Rail Rail
-	Action Action
+	ServiceID     string
+	Rail          Rail
+	Action        Action
 }
 
 type AuditEvent struct {
-	At time.Time
-	ParticipantID string
-	ServiceID string
+	At                time.Time
+	ParticipantID     string
+	ServiceID         string
 	CertificateSHA256 string
-	Rail Rail
-	Action Action
-	RequestID string
-	Allowed bool
-	ReasonCode string
+	Rail              Rail
+	Action            Action
+	RequestID         string
+	Allowed           bool
+	ReasonCode        string
 }
 
 // AuditSink implementations must durably append tamper-evident events before
@@ -52,8 +52,8 @@ type AuditSink interface {
 
 type Authorizer struct {
 	grants []Grant
-	audit AuditSink
-	now func() time.Time
+	audit  AuditSink
+	now    func() time.Time
 }
 
 func NewAuthorizer(grants []Grant, audit AuditSink) (*Authorizer, error) {
@@ -119,14 +119,26 @@ func (a *Authorizer) Authorize(ctx context.Context, identity ServiceIdentity, ra
 
 func safeAuditEvent(at time.Time, identity ServiceIdentity, rail Rail, action Action, requestID string, allowed bool, reason string) AuditEvent {
 	event := AuditEvent{At: at.UTC(), Allowed: allowed, ReasonCode: reason}
-	if validToken(identity.ParticipantID, 64) { event.ParticipantID = identity.ParticipantID }
-	if validToken(identity.ServiceID, 64) { event.ServiceID = identity.ServiceID }
-	if len(identity.CertificateSHA256) == 64 {
-		if _, err := hex.DecodeString(identity.CertificateSHA256); err == nil { event.CertificateSHA256 = identity.CertificateSHA256 }
+	if validToken(identity.ParticipantID, 64) {
+		event.ParticipantID = identity.ParticipantID
 	}
-	if rail == RailBIFAST || rail == RailBIRTGS || rail == RailOther { event.Rail = rail }
-	if validAction(action) { event.Action = action }
-	if validToken(requestID, 128) { event.RequestID = requestID }
+	if validToken(identity.ServiceID, 64) {
+		event.ServiceID = identity.ServiceID
+	}
+	if len(identity.CertificateSHA256) == 64 {
+		if _, err := hex.DecodeString(identity.CertificateSHA256); err == nil {
+			event.CertificateSHA256 = identity.CertificateSHA256
+		}
+	}
+	if rail == RailBIFAST || rail == RailBIRTGS || rail == RailOther {
+		event.Rail = rail
+	}
+	if validAction(action) {
+		event.Action = action
+	}
+	if validToken(requestID, 128) {
+		event.RequestID = requestID
+	}
 	return event
 }
 
@@ -141,10 +153,10 @@ func (a *Authorizer) recordAndDeny(ctx context.Context, identity ServiceIdentity
 type Approval struct {
 	ParticipantID string
 	OperationID string
-	DigestHex string
-	ApproverID string
-	ExpiresAt time.Time
-	Signature []byte
+	DigestHex   string
+	ApproverID  string
+	ExpiresAt   time.Time
+	Signature   []byte
 }
 
 type ApprovalVerifier interface {
@@ -159,7 +171,9 @@ func VerifyDualApproval(ctx context.Context, approvals [2]Approval, participantI
 		!validToken(operationID, 128) || len(digestHex) != 64 || len(approvals[0].Signature) > 4096 || len(approvals[1].Signature) > 4096 {
 		return ErrDualApprovalRequired
 	}
-	if _, err := hex.DecodeString(digestHex); err != nil { return ErrDualApprovalRequired }
+	if _, err := hex.DecodeString(digestHex); err != nil {
+		return ErrDualApprovalRequired
+	}
 	first, second := approvals[0], approvals[1]
 	if first.ApproverID == second.ApproverID || !validToken(first.ApproverID, 64) ||
 		!validToken(second.ApproverID, 64) {
