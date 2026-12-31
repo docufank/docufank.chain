@@ -1,8 +1,8 @@
 package institutional
 
 import (
-	"testing"
 	"encoding/json"
+	"testing"
 	"time"
 )
 
@@ -14,7 +14,7 @@ func TestSQLHSMCeremonyStoreRoundTripValidation(t *testing.T) {
 		Algorithm: KeyAlgorithmBIP340, InitiatorID: "operator-init",
 		ReasonCode: "new_key", PolicyVersion: 1,
 		RequiredRoles: []string{"custodian", "security"},
-		CreatedAt: created, ExpiresAt: created.Add(time.Hour),
+		CreatedAt:     created, ExpiresAt: created.Add(time.Hour),
 		State: HSMCeremonyDraft,
 	}
 	ceremony.DigestHex = ceremonyDigest(ceremony)
