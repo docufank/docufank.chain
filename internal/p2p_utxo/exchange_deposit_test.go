@@ -13,8 +13,8 @@ func TestExchangeDepositTrackerPendingConfirmAndReorg(t *testing.T) {
 		t.Fatal(err)
 	}
 	deposit := ExchangeDeposit{
-		ID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:0",
-		TxID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		ID:          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:0",
+		TxID:        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 		OutputIndex: 0, Address: utxoblock.GenesisWalletAddress, AccountRef: "acct-opaque-01",
 		ValueDUF: 125000000, BlockHash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", BlockHeight: 10, Confirmations: 1,
 	}
@@ -43,8 +43,8 @@ func TestExchangeDepositTrackerReinclusionOnDifferentFork(t *testing.T) {
 		t.Fatal(err)
 	}
 	deposit := ExchangeDeposit{
-		ID: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:1",
-		TxID: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		ID:          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:1",
+		TxID:        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 		OutputIndex: 1, Address: utxoblock.GenesisWalletAddress, AccountRef: "acct-opaque-02",
 		ValueDUF: 500, BlockHash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", BlockHeight: 5, Confirmations: 2,
 	}
@@ -99,8 +99,8 @@ func TestExchangeDepositTrackerConcurrentObservationEmitsOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	deposit := ExchangeDeposit{
-		ID: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc:0",
-		TxID: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+		ID:          "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc:0",
+		TxID:        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
 		OutputIndex: 0, Address: utxoblock.GenesisWalletAddress, AccountRef: "acct-opaque-04",
 		ValueDUF: 1000, BlockHash: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
 		BlockHeight: 2, Confirmations: 1,
