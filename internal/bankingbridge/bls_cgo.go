@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	BLSProfile      = "draft-irtf-cfrg-bls-signature-06"
+	BLSProfile = "draft-irtf-cfrg-bls-signature-06"
 	// Pinned to draft-irtf-cfrg-bls-signature-06, Section 4.2.3,
 	// minimal-public-key-size Proof-of-Possession variant.
 	BLSSignatureDST = "BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_POP_"
