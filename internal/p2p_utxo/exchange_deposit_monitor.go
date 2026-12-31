@@ -9,9 +9,9 @@ import (
 // state transitions, and the durable local ledger. The ledger is authoritative
 // for restoring watcher state after a process restart.
 type ExchangeDepositMonitor struct {
-	indexer        *ExchangeIndexer
-	tracker        *ExchangeDepositTracker
-	ledger         *ExchangeDepositLedger
+	indexer         *ExchangeIndexer
+	tracker         *ExchangeDepositTracker
+	ledger          *ExchangeDepositLedger
 	addressAccounts map[string]string
 }
 
