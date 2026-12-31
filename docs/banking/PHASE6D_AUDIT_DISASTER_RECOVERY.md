@@ -15,9 +15,11 @@ fails closed. A write/sync/close error poisons the writer instance; operators
 must stop writes and verify/recover the file rather than continue appending
 after a possibly partial record.
 
-The signing key is injected at runtime. Keep it in an institution-controlled
-HSM/signing service; never store it in this repository or alongside the log.
-The SDK does not implement a vendor HSM adapter or key ceremony.
+The signing key is injected through the AuditSigner interface at runtime.
+Its public key is pinned by the institution, and every returned signature is
+verified before persistence. A vendor HSM/signing-service adapter can implement
+this interface; the SDK does not implement a vendor driver or key ceremony.
+Tests use ephemeral software keys only.
 
 ## Encrypted, signed backup and restore
 
@@ -28,10 +30,9 @@ owner-only permissions and no-overwrite semantics.
 
 RestoreEncryptedAuditBackup checks the trusted signer, manifest signature,
 ciphertext hash, AES-GCM authentication tag, and every audit-chain record
-before restoring. It refuses to overwrite an existing destination. Encryption
-and signing keys are caller-supplied; production key retrieval, rotation,
-separation of duties, and escrow/recovery belong to the institution's KMS/HSM
-policy. Keep backup copies in a separate failure domain and test key recovery.
+before restoring. It refuses to overwrite an existing destination. The encryption key is caller-supplied and the signing operation uses
+AuditSigner; production key retrieval, rotation, separation of duties, and
+escrow/recovery belong to the institution's KMS/HSM policy. Keep backup copies in a separate failure domain and test key recovery.
 
 ## Operational and production boundaries
 
@@ -46,9 +47,9 @@ policy. Keep backup copies in a separate failure domain and test key recovery.
   system and alert on sequence/tail regressions.
 - Backups are limited to 64 MiB of source audit data in this implementation.
   Plan rotation/segmentation and retention before growth approaches this cap.
-- AES-GCM key and Ed25519 signing key are never persisted by these functions.
-  A caller must obtain them from an approved HSM/KMS and must not use a
-  password or a wallet private key as a substitute.
+- AES-GCM key material is never persisted by these functions. A caller must
+  obtain it from an approved KMS/HSM and must not use a password or wallet
+  private key as a substitute. Audit signing is delegated to AuditSigner.
 - This phase backs up the audit log only. It does not yet provide a coordinated
   atomic backup of idempotency state, HSM metadata, participant registry,
   encryption keys, or application databases.
