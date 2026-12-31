@@ -72,7 +72,7 @@ func TestHSMCeremonyRequiresDistinctRoleSeparatedApprovalsBeforeExecution(t *tes
 	if err != nil || final.State != HSMCeremonyCompleted || executor.calls != 1 {
 		t.Fatalf("ceremony did not complete exactly once: state=%s calls=%d err=%v", final.State, executor.calls, err)
 	}
-	if len(audit.events) != 5 { t.Fatalf("expected create, two approvals, start and completion audit; got %d", len(audit.events)) }
+	if len(audit.events) != 6 { t.Fatalf("expected create, three approval submissions, start and completion audit; got %d", len(audit.events)) }
 	if err := coordinator.Execute(context.Background(), ceremony.ID); !errors.Is(err, ErrHSMCeremonyState) {
 		t.Fatalf("completed ceremony replay must fail: %v", err)
 	}
