@@ -30,7 +30,7 @@ func signedTestReceipt(t *testing.T, private ed25519.PrivateKey, digest string) 
 		Reference: "rail-ref-001", ReceiptID: "receipt-001",
 		AmountMinor: 125000, Currency: "IDR",
 		SettledAt: time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC),
-		KeyID:       "settlement-key-01",
+		KeyID:     "settlement-key-01",
 	}
 	sum := receiptDigest(receipt)
 	receipt.Signature = ed25519.Sign(private, sum[:])
