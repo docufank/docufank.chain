@@ -8,17 +8,30 @@ import (
 )
 
 type ceremonyVerifierStub struct{ err error }
-func (v ceremonyVerifierStub) VerifyCeremonyApproval(context.Context, HSMKeyCeremony, HSMCeremonyApproval) error { return v.err }
+func (v ceremonyVerifierStub) VerifyCeremonyApproval(context.Context, HSMKeyCeremony, HSMCeremonyApproval) error {
+	return v.err
+}
 
-type ceremonyAuditStub struct{ events []HSMCeremonyAuditEvent; err error }
+type ceremonyAuditStub struct {
+	events []HSMCeremonyAuditEvent
+	err error
+}
 func (a *ceremonyAuditStub) AppendCeremonyEvent(_ context.Context, event HSMCeremonyAuditEvent) error {
-	if a.err != nil { return a.err }
+	if a.err != nil {
+		return a.err
+	}
 	a.events = append(a.events, event)
 	return nil
 }
 
-type ceremonyExecutorStub struct{ calls int; err error }
-func (e *ceremonyExecutorStub) ExecuteCeremony(context.Context, HSMKeyCeremony) error { e.calls++; return e.err }
+type ceremonyExecutorStub struct {
+	calls int
+	err error
+}
+func (e *ceremonyExecutorStub) ExecuteCeremony(context.Context, HSMKeyCeremony) error {
+	e.calls++
+	return e.err
+}
 
 func newCeremonyTest(t *testing.T) (*HSMCeremonyCoordinator, *MemoryHSMCeremonyStore, *ceremonyAuditStub, *ceremonyExecutorStub) {
 	t.Helper()
@@ -26,7 +39,9 @@ func newCeremonyTest(t *testing.T) (*HSMCeremonyCoordinator, *MemoryHSMCeremonyS
 	audit := &ceremonyAuditStub{}
 	executor := &ceremonyExecutorStub{}
 	coordinator, err := NewHSMCeremonyCoordinator(store, ceremonyVerifierStub{}, audit, executor)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	coordinator.now = func() time.Time { return time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC) }
 	return coordinator, store, audit, executor
 }
@@ -55,7 +70,9 @@ func TestHSMCeremonyRequiresDistinctRoleSeparatedApprovalsBeforeExecution(t *tes
 	if err := coordinator.Execute(context.Background(), ceremony.ID); !errors.Is(err, ErrHSMCeremonyState) {
 		t.Fatalf("execution before approvals must fail: %v", err)
 	}
-	if executor.calls != 0 { t.Fatal("executor ran before approval threshold") }
+	if executor.calls != 0 {
+		t.Fatal("executor ran before approval threshold")
+	}
 	if _, err := coordinator.Approve(context.Background(), ceremony.ID, approvalFor(ceremony, "requester", "key-custodian", coordinator.now())); !errors.Is(err, ErrHSMCeremonyPolicy) {
 		t.Fatalf("initiator cannot approve: %v", err)
 	}
@@ -66,13 +83,19 @@ func TestHSMCeremonyRequiresDistinctRoleSeparatedApprovalsBeforeExecution(t *tes
 		t.Fatalf("same role cannot satisfy two-person control: %v", err)
 	}
 	approved, err := coordinator.Approve(context.Background(), ceremony.ID, approvalFor(ceremony, "operator-b", "security-officer", coordinator.now()))
-	if err != nil || approved.State != HSMCeremonyApproved { t.Fatalf("threshold approval failed: state=%s err=%v", approved.State, err) }
-	if err := coordinator.Execute(context.Background(), ceremony.ID); err != nil { t.Fatal(err) }
+	if err != nil || approved.State != HSMCeremonyApproved {
+		t.Fatalf("threshold approval failed: state=%s err=%v", approved.State, err)
+	}
+	if err := coordinator.Execute(context.Background(), ceremony.ID); err != nil {
+		t.Fatal(err)
+	}
 	final, err := coordinator.store.Load(context.Background(), ceremony.ID)
 	if err != nil || final.State != HSMCeremonyCompleted || executor.calls != 1 {
 		t.Fatalf("ceremony did not complete exactly once: state=%s calls=%d err=%v", final.State, executor.calls, err)
 	}
-	if len(audit.events) != 6 { t.Fatalf("expected create, three approval submissions, start and completion audit; got %d", len(audit.events)) }
+	if len(audit.events) != 6 {
+		t.Fatalf("expected create, three approval submissions, start and completion audit; got %d", len(audit.events))
+	}
 	if err := coordinator.Execute(context.Background(), ceremony.ID); !errors.Is(err, ErrHSMCeremonyState) {
 		t.Fatalf("completed ceremony replay must fail: %v", err)
 	}
@@ -90,7 +113,9 @@ func TestHSMCeremonyBindsApprovalsToDigestAndVerifier(t *testing.T) {
 	if _, err := coordinator.Approve(context.Background(), ceremony.ID, approvalFor(ceremony, "operator-a", "key-custodian", coordinator.now())); !errors.Is(err, ErrHSMCeremonyPolicy) {
 		t.Fatalf("verifier failure must fail closed: %v", err)
 	}
-	if executor.calls != 0 { t.Fatal("no execution expected") }
+	if executor.calls != 0 {
+		t.Fatal("no execution expected")
+	}
 }
 
 func TestHSMCeremonyAuditFailureBlocksCreationAndExecution(t *testing.T) {
@@ -101,15 +126,21 @@ func TestHSMCeremonyAuditFailureBlocksCreationAndExecution(t *testing.T) {
 		KeyID: "key-v1", Algorithm: KeyAlgorithmBIP340, InitiatorID: "requester",
 		ReasonCode: "incident", PolicyVersion: 1, RequiredRoles: []string{"custodian", "security"},
 		ExpiresAt: coordinator.now().Add(time.Hour),
-	}); !errors.Is(err, ErrAuditUnavailable) { t.Fatalf("audit failure must block create: %v", err) }
-	if executor.calls != 0 { t.Fatal("executor must not run") }
+	}); !errors.Is(err, ErrAuditUnavailable) {
+		t.Fatalf("audit failure must block create: %v", err)
+	}
+	if executor.calls != 0 {
+		t.Fatal("executor must not run")
+	}
 }
 
 func TestHSMCeremonyExpiryAndDuplicateApproverRejected(t *testing.T) {
 	coordinator, _, _, _ := newCeremonyTest(t)
 	ceremony := createCeremony(t, coordinator)
 	approval := approvalFor(ceremony, "operator-a", "key-custodian", coordinator.now())
-	if _, err := coordinator.Approve(context.Background(), ceremony.ID, approval); err != nil { t.Fatal(err) }
+	if _, err := coordinator.Approve(context.Background(), ceremony.ID, approval); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := coordinator.Approve(context.Background(), ceremony.ID, approvalFor(ceremony, "operator-a", "security-officer", coordinator.now())); !errors.Is(err, ErrHSMCeremonyReplay) {
 		t.Fatalf("duplicate approver must fail: %v", err)
 	}
