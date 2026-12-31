@@ -127,12 +127,19 @@ The initial public package is `github.com/docufank/docufank.chain/pkg/institutio
 
 ### Phase 2 — Institutional identity and authorization
 
-- Participant registry and trust anchors.
-- Service identity and mTLS profile.
-- Per-rail/per-operation authorization.
-- Durable audit event schema and dual-control workflow adapter.
+Implemented baseline in `pkg/institutional/identity.go` and `authorization.go`:
 
-**Exit gate:** negative authorization tests, credential rotation/revocation drills, and audit review.
+- Bind a completed, chain-verified mTLS connection to one SPIFFE-style URI SAN:
+  `spiffe://{trust-domain}/participants/{participant}/services/{service}`.
+- Require a configured certificate revocation checker; revoked certificates and unavailable revocation status both fail closed.
+- Check certificate validity, client-auth EKU, verified-chain leaf binding, and exact trust domain.
+- Enforce exact participant + service + rail + action grants. Wildcards and duplicate grants are rejected.
+- Require an audit sink for every authorization decision. Audit failure denies access; audit fields are bounded and omit untrusted malformed identifiers.
+- Provide a dual-approval verification contract requiring two distinct approver identities bound to the same participant, operation, digest, and expiry.
+
+**Important integration boundary:** this package does not create the TLS listener or configure the institution's CA roots. The hosting service must use `tls.RequireAndVerifyClientCert`, institution-approved `ClientCAs`, secure TLS versions/ciphers, and pass the actual completed connection state. Certificate revocation checking, durable tamper-evident audit storage, institutional approver-role verification, participant registry distribution, and credential rotation operations still require institution-specific adapters. The SDK's interfaces and tests do not constitute an mTLS deployment or a certified IAM implementation.
+
+**Exit gate:** negative authorization tests, credential rotation/revocation drills, durable audit review, and independent review of the TLS termination boundary.
 
 ### Phase 3 — HSM and key lifecycle adapters
 
@@ -207,6 +214,8 @@ At minimum, the SDK and adapters must prove that:
 
 - [ ] Threat model and data-flow review approved.
 - [ ] Participant identity and least-privilege policy tested.
+- [ ] mTLS listener requires verified client certificates and uses reviewed trust roots.
+- [ ] Certificate revocation source, durable audit sink, and institutional dual-approval verifier are deployed and tested.
 - [ ] Key lifecycle and dual-control procedures exercised.
 - [ ] HSM model, firmware and certificate evidence verified.
 - [ ] Crypto implementation independently reviewed and cross-tested.
