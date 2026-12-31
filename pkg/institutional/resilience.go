@@ -9,9 +9,9 @@ import (
 )
 
 var (
-	ErrCircuitOpen       = errors.New("institution rail circuit breaker is open")
-	ErrRateLimitExceeded = errors.New("institution rail rate limit exceeded")
-	ErrBulkheadFull      = errors.New("institution rail concurrency limit reached")
+	ErrCircuitOpen        = errors.New("institution rail circuit breaker is open")
+	ErrRateLimitExceeded  = errors.New("institution rail rate limit exceeded")
+	ErrBulkheadFull       = errors.New("institution rail concurrency limit reached")
 	ErrResilienceCapacity = errors.New("institution resilience scope capacity reached")
 )
 
