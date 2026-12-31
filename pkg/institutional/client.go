@@ -30,7 +30,7 @@ type Rail string
 const (
 	RailBIFAST  Rail = "BI-FAST"
 	RailBIRTGS  Rail = "BI-RTGS"
-	RailISO20022 Rail = "ISO-20022"
+	RailOther   Rail = "OTHER"
 )
 
 type Status string
@@ -81,6 +81,7 @@ type Verifier interface {
 // SandboxTransport is the only transport accepted by this SDK release.
 // Implementations must target an isolated simulator or official sandbox only.
 type SandboxTransport interface {
+	SandboxOnly() bool
 	SubmitSandbox(context.Context, PaymentRequest, AttestationEvidence) (Result, error)
 }
 
@@ -91,7 +92,7 @@ type Client struct {
 }
 
 func NewSandboxClient(verifier Verifier, transport SandboxTransport) (*Client, error) {
-	if verifier == nil || transport == nil {
+	if verifier == nil || transport == nil || !transport.SandboxOnly() {
 		return nil, errors.New("sandbox client requires both a verifier and sandbox transport")
 	}
 	return &Client{verifier: verifier, transport: transport, now: time.Now}, nil
@@ -118,7 +119,7 @@ func (r PaymentRequest) validateFields() error {
 	if r.Version != SDKVersion {
 		return fmt.Errorf("%w: unsupported version", ErrInvalidRequest)
 	}
-	if r.Rail != RailBIFAST && r.Rail != RailBIRTGS && r.Rail != RailISO20022 {
+	if r.Rail != RailBIFAST && r.Rail != RailBIRTGS && r.Rail != RailOther {
 		return fmt.Errorf("%w: unsupported rail", ErrInvalidRequest)
 	}
 	if !validToken(r.IdempotencyKey, 35) || !validToken(r.ParticipantID, 64) ||
