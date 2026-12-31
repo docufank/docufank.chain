@@ -152,11 +152,11 @@ func (a *Authorizer) recordAndDeny(ctx context.Context, identity ServiceIdentity
 
 type Approval struct {
 	ParticipantID string
-	OperationID string
-	DigestHex   string
-	ApproverID  string
-	ExpiresAt   time.Time
-	Signature   []byte
+	OperationID   string
+	DigestHex     string
+	ApproverID    string
+	ExpiresAt     time.Time
+	Signature     []byte
 }
 
 type ApprovalVerifier interface {
