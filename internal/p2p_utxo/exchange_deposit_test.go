@@ -13,7 +13,7 @@ func TestExchangeDepositTrackerPendingConfirmAndReorg(t *testing.T) {
 	deposit := ExchangeDeposit{
 		ID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:0",
 		TxID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		OutputIndex: 0, Address: "df1example", AccountRef: "acct-opaque-01",
+		OutputIndex: 0, Address: utxoblock.GenesisWalletAddress, AccountRef: "acct-opaque-01",
 		ValueDUF: 125000000, BlockHash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", BlockHeight: 10, Confirmations: 1,
 	}
 	pending, err := tracker.Reconcile([]ExchangeDeposit{deposit})
