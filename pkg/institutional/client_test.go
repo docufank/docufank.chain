@@ -19,6 +19,8 @@ type testTransport struct {
 	err    error
 }
 
+func (t *testTransport) SandboxOnly() bool { return true }
+
 func (t *testTransport) SubmitSandbox(context.Context, PaymentRequest, AttestationEvidence) (Result, error) {
 	t.calls++
 	return t.result, t.err
