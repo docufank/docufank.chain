@@ -116,3 +116,33 @@ permission to automatically retry an HSM operation.
 The repository does not claim a deployed metrics exporter, alert manager,
 PostgreSQL cluster, or vendor HSM health integration. These remain deployment
 acceptance items.
+
+
+## Phase 3E — operational assurance and stale-ceremony detection
+
+`HSMOperationalMonitor` performs read-only checks for PostgreSQL reachability,
+stale `executing` ceremonies, and HSM backend health. The SQL store exposes
+a count of executing ceremonies whose last durable update is older than the
+configured threshold. A stale execution is reported for manual reconciliation;
+the monitor never resumes, retries, aborts, or replays an HSM operation.
+
+The observer interface receives a bounded snapshot with only a timestamp,
+availability booleans, a stale count, and a fixed outcome category. Metric
+implementations must preserve this low-cardinality contract and must not add
+participant, approver, ceremony, key, certificate, signature, or raw-error
+labels. Logs and alerts should likewise avoid sensitive payloads.
+
+The monitor is a library component and is not itself a deployed exporter,
+scheduler, dashboard, alerting service, or vendor-specific HSM telemetry
+integration. The service operator must call it on a controlled schedule,
+apply timeouts, alert on unavailable dependencies and stale executions, and
+route uncertain outcomes to an approved dual-control reconciliation process.
+Do not automatically transition a stale ceremony to another state.
+
+## Phase 3E acceptance boundary
+
+Repository tests cover monitor input validation and the bounded snapshot
+contract. CI does not prove a live PostgreSQL outage/recovery drill, database
+replication failover, HSM vendor hardware behavior, native PKCS#11 timeout
+enforcement, or alert delivery. Those require institution-controlled staging
+infrastructure and a selected HSM vendor/model before production acceptance.
