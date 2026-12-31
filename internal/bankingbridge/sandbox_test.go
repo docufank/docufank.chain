@@ -5,9 +5,9 @@ package bankingbridge
 import (
 	"context"
 	"encoding/xml"
+	"sync"
 	"testing"
 	"time"
-	"sync"
 
 	"github.com/btcsuite/btcd/btcec/v2"
 	"github.com/btcsuite/btcd/btcec/v2/schnorr"
