@@ -149,6 +149,11 @@ func TestInstitutionalGatewayRejectsIdentityAndTenantMismatch(t *testing.T) {
 	}
 
 	identity.certificateSHA256 = strings.Repeat("a", 64)
+	identity.trustDomain = "attacker.example"
+	if _, err := gateway.Submit(context.Background(), identity, request, AttestationEvidence{}); !errors.Is(err, ErrGatewayIdentityScope) {
+		t.Fatalf("expected trust-domain mismatch denial, got %v", err)
+	}
+	identity.trustDomain = "bank-a.example"
 	identity.participantID = "bank-b"
 	if _, err := gateway.Submit(context.Background(), identity, request, AttestationEvidence{}); !errors.Is(err, ErrGatewayIdentityScope) {
 		t.Fatalf("expected tenant identity denial, got %v", err)
