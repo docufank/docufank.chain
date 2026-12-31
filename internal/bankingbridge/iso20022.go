@@ -76,16 +76,16 @@ type isoAgent struct {
 }
 
 type isoCreditTransfer struct {
-	PaymentID                  isoPaymentID `xml:"PmtId"`
-	InterbankSettlementAmount  isoAmount    `xml:"IntrBkSttlmAmt"`
-	InterbankSettlementDate    string       `xml:"IntrBkSttlmDt"`
-	ChargeBearer               string       `xml:"ChrgBr"`
-	Debtor                     isoParty     `xml:"Dbtr"`
-	DebtorAccount              isoAccount   `xml:"DbtrAcct"`
-	DebtorAgent                isoAgent     `xml:"DbtrAgt"`
-	CreditorAgent              isoAgent     `xml:"CdtrAgt"`
-	Creditor                   isoParty     `xml:"Cdtr"`
-	CreditorAccount            isoAccount   `xml:"CdtrAcct"`
+	PaymentID                 isoPaymentID `xml:"PmtId"`
+	InterbankSettlementAmount isoAmount    `xml:"IntrBkSttlmAmt"`
+	InterbankSettlementDate   string       `xml:"IntrBkSttlmDt"`
+	ChargeBearer              string       `xml:"ChrgBr"`
+	Debtor                    isoParty     `xml:"Dbtr"`
+	DebtorAccount             isoAccount   `xml:"DbtrAcct"`
+	DebtorAgent               isoAgent     `xml:"DbtrAgt"`
+	CreditorAgent             isoAgent     `xml:"CdtrAgt"`
+	Creditor                  isoParty     `xml:"Cdtr"`
+	CreditorAccount           isoAccount   `xml:"CdtrAcct"`
 }
 
 type isoCreditTransferMessage struct {
@@ -184,13 +184,13 @@ func BuildPacs00800108(ctx context.Context, instruction Instruction, profile ISO
 				},
 				InterbankSettlementAmount: isoAmount{Currency: "IDR", Value: strconv.FormatInt(instruction.AmountMinor, 10)},
 				InterbankSettlementDate: createdAt.UTC().Format("2006-01-02"),
-				ChargeBearer: profile.ChargeBearer,
-				Debtor:          isoParty{Name: debtor.Name},
-				DebtorAccount:   isoAccount{ID: isoAccountID{Other: isoOtherID{ID: debtor.AccountID}}},
-				DebtorAgent:    isoAgent{FinancialInstitution: isoAgentID{BICFI: debtor.AgentBICFI}},
-				CreditorAgent:  isoAgent{FinancialInstitution: isoAgentID{BICFI: creditor.AgentBICFI}},
-				Creditor:       isoParty{Name: creditor.Name},
-				CreditorAccount: isoAccount{ID: isoAccountID{Other: isoOtherID{ID: creditor.AccountID}}},
+				ChargeBearer:            profile.ChargeBearer,
+				Debtor:                  isoParty{Name: debtor.Name},
+				DebtorAccount:           isoAccount{ID: isoAccountID{Other: isoOtherID{ID: debtor.AccountID}}},
+				DebtorAgent:             isoAgent{FinancialInstitution: isoAgentID{BICFI: debtor.AgentBICFI}},
+				CreditorAgent:           isoAgent{FinancialInstitution: isoAgentID{BICFI: creditor.AgentBICFI}},
+				Creditor:                isoParty{Name: creditor.Name},
+				CreditorAccount:         isoAccount{ID: isoAccountID{Other: isoOtherID{ID: creditor.AccountID}}},
 			}},
 		},
 	}
