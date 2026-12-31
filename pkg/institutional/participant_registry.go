@@ -111,8 +111,6 @@ func (r *ParticipantRegistry) ApplyContext(ctx context.Context, snapshot SignedP
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-		return ErrRegistrySignature
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	key, ok := r.keys[snapshot.KeyID]
