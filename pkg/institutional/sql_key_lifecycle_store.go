@@ -393,8 +393,8 @@ func (s *SQLKeyLifecycleStore) VerifyAuditChain(ctx context.Context) error {
 			rows.Close()
 			return ErrKeyLifecycleAuditCorrupt
 		}
-		payload := auditRecordPayload{Sequence: uint64(current), PreviousHash: prev, Event: event}
-		hash, err := hashAuditPayload(payload)
+		payload := keyAuditRecordPayload{Sequence: uint64(current), PreviousHash: prev, Event: event}
+		hash, err := hashKeyAuditPayload(payload)
 		if err != nil || hex.EncodeToString(hash[:]) != hashHex ||
 			len(signature) != ed25519.SignatureSize || !ed25519.Verify(s.publicKey, hash[:], signature) {
 			rows.Close()
