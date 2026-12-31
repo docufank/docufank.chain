@@ -164,9 +164,9 @@ func buildExchangeSpendChain(t *testing.T, timestampOffset int64) (*storage.Data
 		t.Fatalf("calculate first subsidy: %v", err)
 	}
 	firstCoinbase := utxo.Transaction{
-		Version: 1,
+		Version:  1,
 		Coinbase: true,
-		Outputs: []utxo.TxOutput{{Value: firstReward, Address: ownerAddress}},
+		Outputs:  []utxo.TxOutput{{Value: firstReward, Address: ownerAddress}},
 	}
 	first, err := utxoblock.NewBlockV2(1, genesis.Blocks[0].Hash, []utxo.Transaction{firstCoinbase}, 2)
 	if err != nil {
@@ -201,9 +201,9 @@ func buildExchangeSpendChain(t *testing.T, timestampOffset int64) (*storage.Data
 		t.Fatalf("calculate second subsidy: %v", err)
 	}
 	secondCoinbase := utxo.Transaction{
-		Version: 1,
+		Version:  1,
 		Coinbase: true,
-		Outputs: []utxo.TxOutput{{Value: secondReward, Address: utxoblock.GenesisWalletAddress}},
+		Outputs:  []utxo.TxOutput{{Value: secondReward, Address: utxoblock.GenesisWalletAddress}},
 	}
 	second, err := utxoblock.NewBlockV2(2, first.Hash, []utxo.Transaction{secondCoinbase, spend}, 2)
 	if err != nil {
@@ -236,9 +236,9 @@ func BenchmarkExchangeIndexerRebuildLargeChain(b *testing.B) {
 			b.Fatalf("calculate subsidy at %d: %v", height, err)
 		}
 		coinbase := utxo.Transaction{
-			Version: 1,
+			Version:  1,
 			Coinbase: true,
-			Outputs: []utxo.TxOutput{{Value: reward, Address: utxoblock.GenesisWalletAddress}},
+			Outputs:  []utxo.TxOutput{{Value: reward, Address: utxoblock.GenesisWalletAddress}},
 		}
 		previous := blocks[len(blocks)-1]
 		block, err := utxoblock.NewBlockV2(uint64(height), previous.Hash, []utxo.Transaction{coinbase}, 2)
