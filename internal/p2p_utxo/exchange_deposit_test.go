@@ -3,9 +3,7 @@ package p2p_utxo
 import (
 	"testing"
 
-	"github.com/docufank/docufank.chain/internal/crypto"
-	"github.com/docufank/docufank.chain/internal/wallet"
-)
+	)
 
 func TestExchangeDepositTrackerPendingConfirmAndReorg(t *testing.T) {
 	tracker, err := NewExchangeDepositTracker(3)
@@ -16,7 +14,7 @@ func TestExchangeDepositTrackerPendingConfirmAndReorg(t *testing.T) {
 		ID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:0",
 		TxID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 		OutputIndex: 0, Address: "df1example", AccountRef: "acct-opaque-01",
-		ValueDUF: 125000000, BlockHash: "block-a", BlockHeight: 10, Confirmations: 1,
+		ValueDUF: 125000000, BlockHash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", BlockHeight: 10, Confirmations: 1,
 	}
 	pending, err := tracker.Reconcile([]ExchangeDeposit{deposit})
 	if err != nil || len(pending) != 1 || pending[0].State != ExchangeDepositPending {
@@ -46,12 +44,12 @@ func TestExchangeDepositTrackerReinclusionOnDifferentFork(t *testing.T) {
 		ID: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:1",
 		TxID: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 		OutputIndex: 1, Address: "df1example", AccountRef: "acct-opaque-02",
-		ValueDUF: 500, BlockHash: "fork-a", BlockHeight: 5, Confirmations: 2,
+		ValueDUF: 500, BlockHash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", BlockHeight: 5, Confirmations: 2,
 	}
 	if events, err := tracker.Reconcile([]ExchangeDeposit{deposit}); err != nil || len(events) != 1 || events[0].State != ExchangeDepositConfirmed {
 		t.Fatalf("initial confirmation: %+v %v", events, err)
 	}
-	deposit.BlockHash = "fork-b"
+	deposit.BlockHash = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	deposit.Confirmations = 1
 	events, err := tracker.Reconcile([]ExchangeDeposit{deposit})
 	if err != nil || len(events) != 2 || events[0].State != ExchangeDepositReorged || events[1].State != ExchangeDepositPending {
@@ -73,7 +71,7 @@ func TestExchangeDepositTrackerRejectsInvalidThresholdAndObservation(t *testing.
 }
 
 func TestExchangeIndexerExtractsMonitoredNonCoinbaseOutputs(t *testing.T) {
-	db, ownerAddress, receiverAddress, _ := buildExchangeSpendChain(t, 0)
+	db, _, receiverAddress, _ := buildExchangeSpendChain(t, 0)
 	indexer, err := NewExchangeIndexer(t.TempDir() + "/index.json")
 	if err != nil {
 		t.Fatal(err)
@@ -81,12 +79,6 @@ func TestExchangeIndexerExtractsMonitoredNonCoinbaseOutputs(t *testing.T) {
 	if err := indexer.Sync(db.GenesisHash, db.Blocks); err != nil {
 		t.Fatal(err)
 	}
-	owner, err := crypto.GenerateKeyPair()
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = ownerAddress
-	_ = owner
 	observed, err := indexer.ExchangeDepositOutputs(map[string]string{receiverAddress: "acct-opaque-03"}, uint64(len(db.Blocks)-1))
 	if err != nil {
 		t.Fatal(err)
@@ -97,5 +89,4 @@ func TestExchangeIndexerExtractsMonitoredNonCoinbaseOutputs(t *testing.T) {
 	if _, err := indexer.ExchangeDepositOutputs(map[string]string{"invalid": "acct"}, uint64(len(db.Blocks)-1)); err == nil {
 		t.Fatal("invalid monitored address must fail")
 	}
-	_ = wallet.IsValidAddress
 }
