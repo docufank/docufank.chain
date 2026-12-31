@@ -262,10 +262,10 @@ func (s *SQLKeyLifecycleStore) Commit(
 		}
 	}
 
-	payload := auditRecordPayload{
+	payload := keyAuditRecordPayload{
 		Sequence: uint64(sequence + 1), PreviousHash: priorHash, Event: event,
 	}
-	hash, err := hashAuditPayload(payload)
+	hash, err := hashKeyAuditPayload(payload)
 	if err != nil {
 		return 0, err
 	}
