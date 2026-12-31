@@ -37,14 +37,14 @@ func (s testAuditSigner) SignAudit(ctx context.Context, message []byte) ([]byte,
 
 func auditTestEvent(requestID string) AuditEvent {
 	return AuditEvent{
-		At: time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC),
-		ParticipantID: "bank-a",
-		ServiceID: "payment-api",
-		Rail: RailBIFAST,
-		Action: ActionPaymentSubmit,
-		RequestID: requestID,
-		Allowed: true,
-		ReasonCode: "exact_grant",
+		At:                time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC),
+		ParticipantID:     "bank-a",
+		ServiceID:         "payment-api",
+		Rail:              RailBIFAST,
+		Action:            ActionPaymentSubmit,
+		RequestID:         requestID,
+		Allowed:           true,
+		ReasonCode:        "exact_grant",
 	}
 }
 
@@ -65,7 +65,7 @@ func TestAuditLogAppendVerifyAndReopen(t *testing.T) {
 	if err != nil || sequence != 2 || tail == "" {
 		t.Fatalf("verify sequence=%d tail=%q err=%v", sequence, tail, err)
 	}
-	reopened, err := OpenAuditLog(path, privateKey)
+	reopened, err := OpenAuditLog(path, testAuditSigner{privateKey: privateKey})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestAuditLogAppendVerifyAndReopen(t *testing.T) {
 func TestAuditLogDetectsMutationAndTruncation(t *testing.T) {
 	publicKey, privateKey := auditTestKey(t)
 	path := filepath.Join(t.TempDir(), "audit.log")
-	log, err := OpenAuditLog(path, privateKey)
+	log, err := OpenAuditLog(path, testAuditSigner{privateKey: privateKey})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,13 +117,13 @@ func TestAuditLogRejectsWrongSigningKeyAndInvalidEvent(t *testing.T) {
 	_, privateKey := auditTestKey(t)
 	_, wrongKey := auditTestKey(t)
 	path := filepath.Join(t.TempDir(), "audit.log")
-	if _, err := OpenAuditLog(path, privateKey); err != nil {
+	if _, err := OpenAuditLog(path, testAuditSigner{privateKey: privateKey}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := OpenAuditLog(path, testAuditSigner{privateKey: wrongKey}); !errors.Is(err, ErrAuditLogCorrupt) {
 		t.Fatalf("expected signing key mismatch rejection, got %v", err)
 	}
-	log, err := OpenAuditLog(path, privateKey)
+	log, err := OpenAuditLog(path, testAuditSigner{privateKey: privateKey})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func TestEncryptedAuditBackupRejectsWrongKeyAndTampering(t *testing.T) {
 		t.Fatal(err)
 	}
 	backup := filepath.Join(dir, "audit.backup")
-	if err := CreateEncryptedAuditBackup(source, backup, privateKey, encryptionKey); err != nil {
+	if err := CreateEncryptedAuditBackup(context.Background(), source, backup, testAuditSigner{privateKey: privateKey}, encryptionKey); err != nil {
 		t.Fatal(err)
 	}
 	wrongKey := make([]byte, 32)
