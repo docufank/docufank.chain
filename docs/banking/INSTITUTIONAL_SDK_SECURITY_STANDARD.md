@@ -105,15 +105,15 @@ Official references:
 
 ## 4. Public SDK contract
 
-The initial public package is `github.com/docufank/docufank.chain/pkg/institutional`.
+The initial public package is `github.com/docufank/docufank.chain/pkg/institutional`. Payment rails and message standards are separate concepts: BI-FAST and BI-RTGS are rail identifiers; ISO 20022 is a message standard/profile, not a payment rail.
 
-- `NewSandboxClient` requires an explicit verifier and a sandbox transport.
+- `NewSandboxClient` requires an explicit verifier and a transport that declares `SandboxOnly() == true`.
 - `Submit` validates the request, expiry, digest, signature evidence shape, and verifier result before invoking the sandbox transport.
 - Digest encoding is versioned, domain-separated, and length-prefixed.
-- The SDK accepts opaque party tokens and a SHA-256 commitment; it does not accept account numbers or private keys.
+- The SDK accepts opaque party tokens and a SHA-256 commitment; it does not accept account numbers or private keys. Its initial rail identifiers are BI-FAST, BI-RTGS, and OTHER; ISO 20022 conformance belongs to the message-mapping profile.
 - `NewProductionClient` always returns `ErrProductionUnavailable`.
 - The SDK does not contain a network client, bank endpoint, credential loader, HSM driver, or production transport.
-- The transport implementation is an explicit trust boundary and must be independently reviewed. The Go interface name alone cannot prove that a third-party implementation is a sandbox.
+- The transport implementation is an explicit trust boundary and must be independently reviewed. The `SandboxOnly()` marker is an assertion by the adapter author, not cryptographic proof that the destination is a sandbox; deployment policy and endpoint review remain mandatory.
 
 ## 5. Implementation phases and release gates
 
