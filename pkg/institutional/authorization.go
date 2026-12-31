@@ -88,14 +88,48 @@ func validAction(action Action) bool {
 // Authorize uses exact participant, service, rail, and action matches. There
 // are no wildcard grants. Audit failure is a hard denial (fail-closed).
 func (a *Authorizer) Authorize(ctx context.Context, identity ServiceIdentity, rail Rail, action Action, requestID string) error {
+	return a.authorize(ctx, identity, rail, action, requestID, false)
+}
+
+// AuthorizeWithApprovals is mandatory for key rotation and participant
+// administration. The two approvals must be valid, distinct, and bound to the
+// authenticated participant and exact operation digest.
+func (a *Authorizer) AuthorizeWithApprovals(
+	ctx context.Context,
+	identity ServiceIdentity,
+	rail Rail,
+	action Action,
+	requestID string,
+	operationID string,
+	digestHex string,
+	approvals [2]Approval,
+	verifier ApprovalVerifier,
+) error {
+	if action != ActionKeyRotate && action != ActionParticipantAdmin {
+		return ErrDualApprovalRequired
+	}
+	if err := VerifyDualApproval(ctx, approvals, identity.participantID, operationID, digestHex, a.now(), verifier); err != nil {
+		if auditErr := a.recordAndDeny(ctx, identity, rail, action, requestID, "dual_approval_failed"); !errors.Is(auditErr, ErrAccessDenied) {
+			return auditErr
+		}
+		return ErrDualApprovalRequired
+	}
+	return a.authorize(ctx, identity, rail, action, requestID, true)
+}
+
+func (a *Authorizer) authorize(ctx context.Context, identity ServiceIdentity, rail Rail, action Action, requestID string, dualApproved bool) error {
 	if a == nil || a.audit == nil || ctx == nil {
 		return ErrAccessDenied
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if (action == ActionKeyRotate || action == ActionParticipantAdmin) && !dualApproved {
+		return a.recordAndDeny(ctx, identity, rail, action, requestID, "dual_approval_required")
+	}
+	now := a.now()
 	if !validToken(identity.participantID, 64) || !validToken(identity.serviceID, 64) ||
-		!validFingerprint(identity.certificateSHA256) || !identity.notAfter.After(a.now()) || !validToken(requestID, 128) ||
+		!validFingerprint(identity.certificateSHA256) || !identity.notAfter.After(now) || !validToken(requestID, 128) ||
 		(rail != RailBIFAST && rail != RailBIRTGS && rail != RailOther) || !validAction(action) {
 		return a.recordAndDeny(ctx, identity, rail, action, requestID, "invalid_identity_or_scope")
 	}
@@ -110,7 +144,7 @@ func (a *Authorizer) Authorize(ctx context.Context, identity ServiceIdentity, ra
 	if !allowed {
 		return a.recordAndDeny(ctx, identity, rail, action, requestID, "no_matching_grant")
 	}
-	event := safeAuditEvent(a.now(), identity, rail, action, requestID, true, "exact_grant")
+	event := safeAuditEvent(now, identity, rail, action, requestID, true, "exact_grant")
 	if err := a.audit.Append(ctx, event); err != nil {
 		return fmt.Errorf("%w: %v", ErrAuditUnavailable, err)
 	}
