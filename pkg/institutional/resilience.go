@@ -23,8 +23,8 @@ const (
 )
 
 type ResilienceConfig struct {
-	FailureThreshold int
-	OpenDuration     time.Duration
+	FailureThreshold  int
+	OpenDuration      time.Duration
 	RequestsPerSecond float64
 	Burst             int
 	MaxConcurrent     int
@@ -39,14 +39,14 @@ func (c ResilienceConfig) validate() error {
 }
 
 type CircuitBreaker struct {
-	mu              sync.Mutex
-	threshold       int
-	openDuration    time.Duration
-	state           CircuitState
-	failures        int
-	openedAt        time.Time
+	mu               sync.Mutex
+	threshold        int
+	openDuration     time.Duration
+	state            CircuitState
+	failures         int
+	openedAt         time.Time
 	halfOpenInFlight bool
-	now             func() time.Time
+	now              func() time.Time
 }
 
 func NewCircuitBreaker(threshold int, openDuration time.Duration) (*CircuitBreaker, error) {
@@ -159,7 +159,7 @@ func (b *tokenBucket) Wait(ctx context.Context) error {
 			b.mu.Unlock()
 			return nil
 		}
-		wait := time.Duration((1-b.tokens)/b.rate*float64(time.Second))
+		wait := time.Duration((1 - b.tokens)/b.rate*float64(time.Second))
 		if wait < time.Millisecond {
 			wait = time.Millisecond
 		}
@@ -200,8 +200,8 @@ func (b *bulkhead) Do(ctx context.Context, operation func(context.Context) error
 }
 
 type railResilience struct {
-	breaker *CircuitBreaker
-	limiter *tokenBucket
+	breaker  *CircuitBreaker
+	limiter  *tokenBucket
 	bulkhead *bulkhead
 }
 
@@ -234,8 +234,8 @@ func (m *ResilienceManager) scope(participantID string, rail Rail) (*railResilie
 		return nil, err
 	}
 	created := &railResilience{
-		breaker: breaker,
-		limiter: newTokenBucket(m.config.RequestsPerSecond, m.config.Burst),
+		breaker:  breaker,
+		limiter:  newTokenBucket(m.config.RequestsPerSecond, m.config.Burst),
 		bulkhead: newBulkhead(m.config.MaxConcurrent),
 	}
 	m.scopes[key] = created
