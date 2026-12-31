@@ -14,6 +14,7 @@ move funds. NewProductionClient remains disabled.
   integration contract. It is not a SWIFT, SEPA, Fedwire, or other network
   implementation and does not claim scheme membership or certification.
 - Each adapter is bound to exactly one rail. Cross-rail requests are rejected.
+- A verifier is mandatory at construction; request expiry, digest, signature evidence and verifier policy are checked before the gateway is called.
 - Each gateway must explicitly report EnvironmentSandbox and
   SandboxOnly() == true. This marker is an adapter assertion, not proof of
   endpoint identity. Deployment must separately review DNS, TLS trust roots,
@@ -27,7 +28,7 @@ move funds. NewProductionClient remains disabled.
   is an uncertain outcome. The returned state is unknown.
 - Operators must query status using the same participant ID, idempotency key
   and canonical request digest before deciding whether another action is safe.
-- A status response with a different rail or digest is rejected.
+- A status response with a different rail or digest is rejected; malformed digest encoding is rejected before inquiry.
 - A gateway must implement durable idempotency: same participant + key +
   digest returns the original reference; same key with a different digest is
   rejected. The gateway must retain this mapping for the participant-agreed
