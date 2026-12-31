@@ -29,8 +29,8 @@ type IdempotencyRecord struct {
 }
 
 type idempotencySnapshot struct {
-	Version int                 `json:"version"`
-	Records []IdempotencyRecord `json:"records"`
+	Version  int                 `json:"version"`
+	Records  []IdempotencyRecord `json:"records"`
 	Checksum string              `json:"checksum_sha256"`
 }
 
@@ -118,6 +118,9 @@ func (s *DurableIdempotencyStore) UpdateOutcome(participantID, idempotencyKey, d
 		len(digestHex) != 64 || !validPaymentStatus(status) {
 		return IdempotencyRecord{}, ErrIdempotencyInvalid
 	}
+	if _, err := hex.DecodeString(digestHex); err != nil {
+		return IdempotencyRecord{}, ErrIdempotencyInvalid
+	}
 	if status != StatusUnknown && reference == "" {
 		return IdempotencyRecord{}, ErrIdempotencyInvalid
 	}
@@ -132,8 +135,8 @@ func (s *DurableIdempotencyStore) UpdateOutcome(participantID, idempotencyKey, d
 		return IdempotencyRecord{}, ErrIdempotencyConflict
 	}
 	// A terminal outcome cannot be silently rewritten by a later response.
-	if record.Status == StatusSettled && status != StatusSettled ||
-		record.Status == StatusRejected && status != StatusRejected {
+	if record.Status == StatusSettled && (status != StatusSettled || record.Reference != reference) ||
+		record.Status == StatusRejected && (status != StatusRejected || record.Reference != reference) {
 		return IdempotencyRecord{}, errors.New("terminal payment outcome cannot be overwritten")
 	}
 	previous := record
