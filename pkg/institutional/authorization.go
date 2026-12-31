@@ -105,7 +105,7 @@ func (a *Authorizer) AuthorizeWithApprovals(
 	approvals [2]Approval,
 	verifier ApprovalVerifier,
 ) error {
-	if action != ActionKeyRotate && action != ActionParticipantAdmin {
+	if a == nil || a.audit == nil || ctx == nil || (action != ActionKeyRotate && action != ActionParticipantAdmin) {
 		return ErrDualApprovalRequired
 	}
 	if err := VerifyDualApproval(ctx, approvals, identity.participantID, operationID, digestHex, a.now(), verifier); err != nil {
