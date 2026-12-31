@@ -30,7 +30,7 @@ type ServiceIdentity struct {
 
 func (i ServiceIdentity) ParticipantID() string     { return i.participantID }
 func (i ServiceIdentity) ServiceID() string         { return i.serviceID }
-func (i ServiceIdentity) TrustDomain() string        { return i.trustDomain }
+func (i ServiceIdentity) TrustDomain() string       { return i.trustDomain }
 func (i ServiceIdentity) CertificateSHA256() string { return i.certificateSHA256 }
 func (i ServiceIdentity) NotAfter() time.Time       { return i.notAfter }
 
