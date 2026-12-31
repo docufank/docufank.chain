@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 )
 
@@ -54,7 +55,7 @@ func NewPersistentSandboxAdapter(rail Rail, config Config, schnorr SchnorrVerifi
 	if err != nil {
 		return nil, fmt.Errorf("stat sandbox snapshot: %w", err)
 	}
-	if info.Mode().Perm()&0077 != 0 {
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
 		return nil, errors.New("sandbox snapshot permissions must be owner-only (0600)")
 	}
 
