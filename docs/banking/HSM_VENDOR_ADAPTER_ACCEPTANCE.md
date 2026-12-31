@@ -85,3 +85,57 @@ Those require the selected vendor, model, firmware and deployment topology.
 The vendor adapter must implement `HSMBackend` and prove non-exportability,
 idempotent key generation, authenticated sessions, mechanism restrictions,
 health handling and no software fallback on the actual device.
+
+
+## Phase 3B — vendor-neutral PKCS#11 adapter boundary
+
+The SDK now includes `PKCS11HSMBackend` in
+`pkg/institutional/pkcs11_adapter.go`. It adapts an injected
+`PKCS11SessionFactory` / `PKCS11Session` implementation to the existing
+`HSMBackend` lifecycle contract.
+
+- Every operation opens and closes an authenticated vendor session.
+- Session concurrency and operation deadlines are bounded by configuration.
+- Session-open, health, operation and close failures fail closed; there is no
+  software signing fallback.
+- HSM object labels are deterministic opaque hashes of key ID and algorithm,
+  rather than raw participant/key identifiers.
+- Key generation requests require participant, key and operation IDs. The
+  vendor module must enforce idempotency for label + operation ID and reject
+  conflicting replays.
+- Private key templates explicitly require private, sensitive, non-extractable
+  objects. Only public key bytes and signatures cross the adapter boundary.
+- The adapter checks exact mechanism-profile support before key generation and
+  signing; it never silently substitutes a different mechanism.
+
+### Important cryptographic mechanism limitation
+
+`DOCUFANK_BIP340_SECP256K1_V1` and
+`DOCUFANK_BLS12381_G2_POP_SHA256_V1` are DOCUFANK adapter profile identifiers,
+not standardized PKCS#11 mechanism IDs. BIP340 Schnorr and BLS12-381 POP are
+not safely interchangeable with generic ECDSA or generic EC mechanisms.
+A vendor module must map the exact profile to a reviewed native/vendor
+extension and pass independent known-answer and interoperability tests.
+If it cannot, it must report the mechanism unsupported. The current adapter
+does not implement BIP340 or BLS cryptography itself.
+
+### What this phase does not deliver
+
+No vendor PKCS#11 shared library, native module binding, token discovery,
+PIN/credential bootstrap, firmware-specific mechanism mapping, hardware
+attestation, or real HSM test is included. The session interfaces and fake
+backend tests are conformance scaffolding only. A selected vendor must supply
+and validate the concrete module implementation against the actual HSM,
+firmware and operating environment.
+
+The adapter's Go context deadline is cooperative: the vendor session
+implementation must propagate cancellation to its native calls and configure
+vendor-side operation timeouts. A native call that ignores cancellation can
+still block a goroutine; production integration must demonstrate bounded
+native-call behavior and safe session teardown.
+
+Before connecting a live institution, run the complete negative and
+known-answer suite on the selected device, verify non-exportability through
+vendor-supported object inspection/attestation, and independently review
+mechanism mapping, session authentication, concurrency, recovery and
+revocation propagation. Never put HSM PINs, tokens or credentials in CI.
