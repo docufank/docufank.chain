@@ -124,7 +124,17 @@ func (g *InstitutionalGateway) Submit(
 		if existing.DigestHex != digestHex || existing.Rail != request.Rail {
 			return RailSubmission{}, ErrIdempotencyConflict
 		}
-		return g.resolveExisting(ctx, adapter, existing)
+		statusAdapter, authErr := g.authorize(ctx, identity, request, ActionPaymentStatusRead)
+		if authErr != nil {
+			return RailSubmission{}, authErr
+		}
+		var resolved RailSubmission
+		queryErr := g.resilience.Execute(ctx, request.ParticipantID, request.Rail, func(callCtx context.Context) error {
+			var resolveErr error
+			resolved, resolveErr = g.resolveExisting(callCtx, statusAdapter, existing)
+			return resolveErr
+		})
+		return resolved, queryErr
 	}
 	if !errors.Is(getErr, ErrIdempotencyNotFound) {
 		return RailSubmission{}, getErr
@@ -144,8 +154,12 @@ func (g *InstitutionalGateway) Submit(
 			if record.DigestHex != digestHex || record.Rail != request.Rail {
 				return ErrIdempotencyConflict
 			}
+			statusAdapter, authErr := g.authorize(callCtx, identity, request, ActionPaymentStatusRead)
+			if authErr != nil {
+				return authErr
+			}
 			var resolveErr error
-			submission, resolveErr = g.resolveExisting(callCtx, adapter, record)
+			submission, resolveErr = g.resolveExisting(callCtx, statusAdapter, record)
 			return resolveErr
 		}
 
