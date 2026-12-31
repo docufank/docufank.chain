@@ -148,7 +148,7 @@ type SchnorrVerifier interface {
 	VerifySchnorr([32]byte, Signature) error
 }
 
-type BLSVerifier interface {
+type BLSVerifierAPI interface {
 	VerifyBLS([32]byte, Signature) error
 }
 
@@ -175,7 +175,7 @@ func CreateDualAttestation(ctx context.Context, i Instruction, schnorr SchnorrSi
 	return DualAttestation{Digest: hex.EncodeToString(digest[:]), Schnorr: sigS, BLS: sigB}, nil
 }
 
-func VerifyDualAttestation(i Instruction, a DualAttestation, schnorr SchnorrVerifier, bls BLSVerifier) error {
+func VerifyDualAttestation(i Instruction, a DualAttestation, schnorr SchnorrVerifier, bls BLSVerifierAPI) error {
 	if schnorr == nil || bls == nil {
 		return errors.New("both signature verifiers are required")
 	}
