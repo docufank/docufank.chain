@@ -13,8 +13,8 @@ import (
 )
 
 var (
-	ErrUnauthenticated             = errors.New("institutional service identity is not authenticated")
-	ErrCertificateRevoked          = errors.New("institutional client certificate is revoked")
+	ErrUnauthenticated              = errors.New("institutional service identity is not authenticated")
+	ErrCertificateRevoked           = errors.New("institutional client certificate is revoked")
 	ErrCertificateStatusUnavailable = errors.New("institutional client certificate status is unavailable")
 )
 
