@@ -36,6 +36,9 @@ jobs:
             exit 1
           fi
 
+      - name: Verify Go module metadata
+        run: go mod tidy -diff
+
       - name: Run tests
         run: go test -v ./...
 
