@@ -133,3 +133,24 @@ func TestExchangeDepositTrackerConcurrentObservationEmitsOnce(t *testing.T) {
 		t.Fatalf("concurrent reconciliation emitted %d events with errors %v; want exactly one event", emitted, errs)
 	}
 }
+
+func TestExchangeDepositTrackerDoesNotUnconfirmStillActiveOutput(t *testing.T) {
+	tracker, err := NewExchangeDepositTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deposit := ExchangeDeposit{
+		ID: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:0",
+		TxID: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+		OutputIndex: 0, Address: utxoblock.GenesisWalletAddress, AccountRef: "acct-opaque-05",
+		ValueDUF: 1000, BlockHash: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+		BlockHeight: 10, Confirmations: 3,
+	}
+	if events, err := tracker.Reconcile([]ExchangeDeposit{deposit}); err != nil || len(events) != 1 || events[0].State != ExchangeDepositConfirmed {
+		t.Fatalf("initial confirmation: events=%+v err=%v", events, err)
+	}
+	deposit.Confirmations = 1
+	if events, err := tracker.Reconcile([]ExchangeDeposit{deposit}); err != nil || len(events) != 0 {
+		t.Fatalf("still-active confirmed output must not revert to pending: events=%+v err=%v", events, err)
+	}
+}
