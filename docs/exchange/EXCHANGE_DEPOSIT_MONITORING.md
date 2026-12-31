@@ -1,6 +1,6 @@
 # DOCUFANK UTXO V2 Exchange Deposit Monitoring
 
-Status: local in-memory observation prototype; not a deposit-crediting service.
+Status: local file-backed deposit ledger prototype; not production exchange-ready.
 
 ## Scope
 
@@ -72,3 +72,45 @@ user's database and server infrastructure is ready.
 
 This implementation advances exchange integration readiness but does not make
 DOCUFANK mainnet or exchange listing production-ready.
+
+
+## Phase 4B: local deposit ledger
+
+A file-backed ledger prototype is available in
+`internal/p2p_utxo/exchange_deposit_ledger.go`. It consumes tracker events and:
+
+- records pending observations without crediting balances;
+- posts a credit only for a confirmed event;
+- appends an immutable reversal entry when a previously credited output is
+  reorged;
+- deduplicates event IDs and supports restart recovery from a checksummed,
+  atomically replaced JSON snapshot;
+- serializes concurrent calls made through the same ledger instance.
+
+The ledger permits a negative account balance after a reorg reversal. This is
+intentional debt visibility, not permission to withdraw: any exchange consumer
+must freeze withdrawals and trigger reconciliation when an account is
+negative. Never silently clamp a reversal to zero because that would hide an
+uncollectable liability.
+
+### Temporary-storage limitations
+
+The file-backed store is a single-process development implementation. It does
+not provide a cross-process lock, shared multi-node transaction isolation,
+replication, or a database-backed transactional outbox. Run only one writer
+process against a given ledger file. A checksum detects accidental corruption,
+not a malicious local rewrite. Backups and operator recovery are not yet
+implemented. Do not use this prototype to custody customer funds or credit
+real exchange accounts.
+
+The storage interface is the migration seam for a future PostgreSQL adapter.
+That adapter must enforce unique event IDs and deposit transition constraints
+inside database transactions, atomically write ledger entries and an outbox,
+and support serializable or equivalent row-level concurrency control.
+
+### Phase 4B tests
+
+Local CI tests cover pending/no-credit, confirmed/credit, duplicate event
+idempotency, reorg reversal, restart recovery, corrupt snapshot fail-closed,
+concurrent duplicate submissions, and re-confirmation after a repeated reorg.
+These tests do not establish multi-process or production durability.
