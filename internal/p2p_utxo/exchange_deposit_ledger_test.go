@@ -110,3 +110,32 @@ func TestExchangeDepositLedgerConcurrentDuplicateEventCreditsOnce(t *testing.T) 
 		t.Fatalf("duplicate event credited more than once: applied=%d balance=%d", applied, ledger.BalanceDUF(event.AccountRef))
 	}
 }
+
+func TestExchangeDepositLedgerCanRecreditAfterRepeatedReorgCycle(t *testing.T) {
+	store, err := NewFileExchangeDepositLedgerStore(filepath.Join(t.TempDir(), "ledger.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ledger, err := NewExchangeDepositLedger(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	first := ledgerTestEvent(ExchangeDepositConfirmed, block)
+	if _, err := ledger.Apply(first); err != nil {
+		t.Fatal(err)
+	}
+	reorg := ledgerTestEvent(ExchangeDepositReorged, block)
+	reorg.EventID = depositEventID(reorg.ID, block, ExchangeDepositReorged, first.EventID)
+	if _, err := ledger.Apply(reorg); err != nil {
+		t.Fatal(err)
+	}
+	second := ledgerTestEvent(ExchangeDepositConfirmed, block)
+	second.EventID = depositEventID(second.ID, block, ExchangeDepositConfirmed, reorg.EventID)
+	if applied, err := ledger.Apply(second); err != nil || !applied {
+		t.Fatalf("reconfirmation after reorg must be a new event: applied=%v err=%v", applied, err)
+	}
+	if ledger.BalanceDUF(second.AccountRef) != second.ValueDUF {
+		t.Fatalf("expected one net credit after reorg and reconfirmation, got %d", ledger.BalanceDUF(second.AccountRef))
+	}
+}
