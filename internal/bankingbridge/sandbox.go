@@ -49,9 +49,10 @@ type SandboxAdapter struct {
 	schnorr  SchnorrVerifier
 	bls      BLSVerifierAPI
 	next     SandboxOutcome
-	sequence uint64
-	byKey    map[string]sandboxPayment
-	byRef    map[string]sandboxPayment
+	sequence  uint64
+	storePath string
+	byKey     map[string]sandboxPayment
+	byRef     map[string]sandboxPayment
 }
 
 func NewSandboxAdapter(rail Rail, config Config, schnorr SchnorrVerifier, bls BLSVerifierAPI) (*SandboxAdapter, error) {
@@ -116,6 +117,8 @@ func (s *SandboxAdapter) Submit(ctx context.Context, instruction Instruction, at
 		}
 		return existing.Reference, nil
 	}
+	previousSequence := s.sequence
+	previousOutcome := s.next
 	s.sequence++
 	referenceHash := sha256.Sum256([]byte(fmt.Sprintf("DOCUFANK-SANDBOX/%s/%d/%s", s.rail, s.sequence, digestHex)))
 	reference := "SBX-" + hex.EncodeToString(referenceHash[:12])
@@ -131,6 +134,13 @@ func (s *SandboxAdapter) Submit(ctx context.Context, instruction Instruction, at
 	s.next = SandboxAccept
 	s.byKey[instruction.IdempotencyKey] = payment
 	s.byRef[reference] = payment
+	if err := s.persistLocked(); err != nil {
+		delete(s.byKey, instruction.IdempotencyKey)
+		delete(s.byRef, reference)
+		s.sequence = previousSequence
+		s.next = previousOutcome
+		return "", err
+	}
 	return reference, nil
 }
 
@@ -157,9 +167,15 @@ func (s *SandboxAdapter) ResolveUnknown(reference string, authoritativeState Sta
 	if !ok || payment.State != StateUnknown {
 		return errors.New("payment is not in unknown state")
 	}
+	previous := payment
 	payment.State = authoritativeState
 	s.byRef[reference] = payment
 	s.byKey[payment.Instruction.IdempotencyKey] = payment
+	if err := s.persistLocked(); err != nil {
+		s.byRef[reference] = previous
+		s.byKey[payment.Instruction.IdempotencyKey] = previous
+		return err
+	}
 	return nil
 }
 
@@ -173,10 +189,16 @@ func (s *SandboxAdapter) MarkSettled(reference, receiptID string) error {
 	if !ok || payment.State != StateAccepted {
 		return errors.New("only accepted sandbox payments can be settled")
 	}
+	previous := payment
 	payment.State = StateSettled
 	payment.ReceiptID = receiptID
 	s.byRef[reference] = payment
 	s.byKey[payment.Instruction.IdempotencyKey] = payment
+	if err := s.persistLocked(); err != nil {
+		s.byRef[reference] = previous
+		s.byKey[payment.Instruction.IdempotencyKey] = previous
+		return err
+	}
 	return nil
 }
 
