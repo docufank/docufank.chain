@@ -8,13 +8,14 @@ import (
 )
 
 type ceremonyVerifierStub struct{ err error }
+
 func (v ceremonyVerifierStub) VerifyCeremonyApproval(context.Context, HSMKeyCeremony, HSMCeremonyApproval) error {
 	return v.err
 }
 
 type ceremonyAuditStub struct {
 	events []HSMCeremonyAuditEvent
-	err error
+	err    error
 }
 func (a *ceremonyAuditStub) AppendCeremonyEvent(_ context.Context, event HSMCeremonyAuditEvent) error {
 	if a.err != nil {
@@ -26,7 +27,7 @@ func (a *ceremonyAuditStub) AppendCeremonyEvent(_ context.Context, event HSMCere
 
 type ceremonyExecutorStub struct {
 	calls int
-	err error
+	err   error
 }
 func (e *ceremonyExecutorStub) ExecuteCeremony(context.Context, HSMKeyCeremony) error {
 	e.calls++
@@ -53,7 +54,7 @@ func createCeremony(t *testing.T, c *HSMCeremonyCoordinator) HSMKeyCeremony {
 		KeyID: "key-v2", PreviousKeyID: "key-v1", Algorithm: KeyAlgorithmBIP340,
 		InitiatorID: "requester", ReasonCode: "scheduled_rotation", PolicyVersion: 1,
 		RequiredRoles: []string{"key-custodian", "security-officer"},
-		ExpiresAt: c.now().Add(time.Hour),
+		ExpiresAt:     c.now().Add(time.Hour),
 	})
 	if err != nil {
 		t.Fatal(err)
