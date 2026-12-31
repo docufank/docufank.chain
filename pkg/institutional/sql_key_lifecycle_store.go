@@ -3,7 +3,6 @@ package institutional
 import (
 	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -378,10 +377,3 @@ func (s *SQLKeyLifecycleStore) VerifyAuditChain(ctx context.Context) error {
 	return tx.Commit()
 }
 
-func keyLifecycleSnapshotDigest(records []InstitutionalKeyRecord) ([32]byte, error) {
-	encoded, err := json.Marshal(cloneKeyRecords(records))
-	if err != nil {
-		return [32]byte{}, err
-	}
-	return sha256.Sum256(encoded), nil
-}
