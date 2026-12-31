@@ -186,7 +186,7 @@ func (l *ExchangeDepositLedger) Apply(event ExchangeDeposit) (bool, error) {
 	if !isHexDigest(event.EventID) || !isHexDigest(event.TxID) ||
 		!isHexDigest(event.BlockHash) ||
 		event.ID != fmt.Sprintf("%s:%d", strings.ToLower(event.TxID), event.OutputIndex) ||
-		!strings.TrimSpace(event.AccountRefIsValid()) {
+		strings.TrimSpace(event.AccountRef) == "" || len(event.AccountRef) > 128 || !wallet.IsValidAddress(event.Address) {
 		return false, errors.New("invalid exchange deposit ledger event")
 	}
 	if event.ValueDUF <= 0 {
