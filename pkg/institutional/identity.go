@@ -23,12 +23,14 @@ var (
 type ServiceIdentity struct {
 	participantID     string
 	serviceID         string
+	trustDomain       string
 	certificateSHA256 string
 	notAfter          time.Time
 }
 
 func (i ServiceIdentity) ParticipantID() string     { return i.participantID }
 func (i ServiceIdentity) ServiceID() string         { return i.serviceID }
+func (i ServiceIdentity) TrustDomain() string        { return i.trustDomain }
 func (i ServiceIdentity) CertificateSHA256() string { return i.certificateSHA256 }
 func (i ServiceIdentity) NotAfter() time.Time       { return i.notAfter }
 
@@ -88,6 +90,7 @@ func AuthenticateTLSClient(ctx context.Context, state tls.ConnectionState, profi
 	return ServiceIdentity{
 		participantID:     participant,
 		serviceID:         service,
+		trustDomain:       profile.TrustDomain,
 		certificateSHA256: hex.EncodeToString(fingerprint[:]),
 		notAfter:          leaf.NotAfter.UTC(),
 	}, nil
