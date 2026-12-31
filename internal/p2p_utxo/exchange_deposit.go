@@ -89,7 +89,7 @@ func (i *ExchangeIndexer) ExchangeDepositOutputs(addressAccounts map[string]stri
 			if output.Value <= 0 {
 				return nil, fmt.Errorf("indexed deposit output %s:%d has invalid value", txid, outputIndex)
 			}
-			if outputIndex > int(^uint32(0)) {
+			if uint64(outputIndex) > uint64(^uint32(0)) {
 				return nil, errors.New("deposit output index exceeds supported range")
 			}
 			deposits = append(deposits, ExchangeDeposit{
@@ -126,8 +126,10 @@ func (t *ExchangeDepositTracker) Reconcile(active []ExchangeDeposit) ([]Exchange
 
 	current := make(map[string]ExchangeDeposit, len(active))
 	for _, deposit := range active {
-		if deposit.ID == "" || len(deposit.TxID) != 64 || deposit.BlockHash == "" ||
-			deposit.ValueDUF <= 0 || deposit.Address == "" || deposit.AccountRef == "" {
+		if len(deposit.TxID) != 64 || deposit.ID != fmt.Sprintf("%s:%d", strings.ToLower(deposit.TxID), deposit.OutputIndex) ||
+			len(deposit.BlockHash) != 64 || deposit.ValueDUF <= 0 ||
+			!wallet.IsValidAddress(deposit.Address) || strings.TrimSpace(deposit.AccountRef) == "" || len(deposit.AccountRef) > 128 ||
+			deposit.Confirmations == 0 {
 			return nil, errors.New("invalid active exchange deposit observation")
 		}
 		if _, duplicate := current[deposit.ID]; duplicate {
@@ -168,8 +170,10 @@ func (t *ExchangeDepositTracker) Reconcile(active []ExchangeDeposit) ([]Exchange
 		if observed.Confirmations >= t.minConfirmations {
 			state = ExchangeDepositConfirmed
 		}
-		if exists && previous.Deposit.State == state &&
-			previous.Deposit.Confirmations == observed.Confirmations {
+		if exists && previous.Deposit.State == state {
+			observed.State = state
+			observed.EventID = previous.Deposit.EventID
+			t.records[id] = exchangeDepositRecord{Deposit: observed}
 			continue
 		}
 		observed.State = state
@@ -179,10 +183,13 @@ func (t *ExchangeDepositTracker) Reconcile(active []ExchangeDeposit) ([]Exchange
 	}
 
 	sort.Slice(events, func(a, b int) bool {
-		if events[a].ID == events[b].ID {
-			return events[a].State < events[b].State
+		if events[a].ID != events[b].ID {
+			return events[a].ID < events[b].ID
 		}
-		return events[a].ID < events[b].ID
+		if events[a].State == ExchangeDepositReorged {
+			return events[b].State != ExchangeDepositReorged
+		}
+		return false
 	})
 	return events, nil
 }
