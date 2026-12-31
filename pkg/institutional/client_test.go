@@ -26,6 +26,14 @@ func (t *testTransport) SubmitSandbox(context.Context, PaymentRequest, Attestati
 	return t.result, t.err
 }
 
+type nonSandboxTransport struct{}
+
+func (nonSandboxTransport) SandboxOnly() bool { return false }
+
+func (nonSandboxTransport) SubmitSandbox(context.Context, PaymentRequest, AttestationEvidence) (Result, error) {
+	return Result{}, nil
+}
+
 func validRequest(now time.Time) PaymentRequest {
 	return PaymentRequest{
 		Version: SDKVersion, Rail: RailBIFAST, IdempotencyKey: "payment-0001",
@@ -71,6 +79,9 @@ func TestSubmitRequiresVerifierAndSandboxTransport(t *testing.T) {
 	}
 	if _, err := NewSandboxClient(testVerifier{}, nil); err == nil {
 		t.Fatal("expected nil transport rejection")
+	}
+	if _, err := NewSandboxClient(testVerifier{}, nonSandboxTransport{}); err == nil {
+		t.Fatal("expected non-sandbox transport rejection")
 	}
 }
 
