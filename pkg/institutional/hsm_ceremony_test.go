@@ -3,6 +3,8 @@ package institutional
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 )
@@ -152,5 +154,97 @@ func TestHSMCeremonyExpiryAndDuplicateApproverRejected(t *testing.T) {
 	coordinator.now = func() time.Time { return time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC) }
 	if _, err := coordinator.Approve(context.Background(), ceremony.ID, approvalFor(ceremony, "operator-b", "security-officer", coordinator.now())); !errors.Is(err, ErrHSMCeremonyState) {
 		t.Fatalf("expired ceremony must fail: %v", err)
+	}
+}
+
+func TestMemoryHSMCeremonyStoreConcurrentDuplicateRoleIsAtomic(t *testing.T) {
+	coordinator, store, _, _ := newCeremonyTest(t)
+	ceremony := createCeremony(t, coordinator)
+
+	const attempts = 32
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	successes := 0
+	replays := 0
+	unexpected := make([]error, 0)
+
+	for i := 0; i < attempts; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			approval := approvalFor(ceremony, fmt.Sprintf("operator-%02d", i), "key-custodian", coordinator.now())
+			_, err := store.AddApproval(context.Background(), ceremony.ID, approval, coordinator.now())
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case err == nil:
+				successes++
+			case errors.Is(err, ErrHSMCeremonyReplay):
+				replays++
+			default:
+				unexpected = append(unexpected, err)
+			}
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	if successes != 1 || replays != attempts-1 || len(unexpected) != 0 {
+		t.Fatalf("concurrent same-role approvals: successes=%d replays=%d unexpected=%v", successes, replays, unexpected)
+	}
+	stored, err := store.Load(context.Background(), ceremony.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored.Approvals) != 1 || stored.Approvals[0].Role != "key-custodian" {
+		t.Fatalf("store violated role uniqueness: %+v", stored.Approvals)
+	}
+}
+
+func TestMemoryHSMCeremonyStoreConcurrentSameApproverIsAtomic(t *testing.T) {
+	coordinator, store, _, _ := newCeremonyTest(t)
+	ceremony := createCeremony(t, coordinator)
+
+	roles := []string{"key-custodian", "security-officer"}
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	successes := 0
+	replays := 0
+	unexpected := make([]error, 0)
+
+	for _, role := range roles {
+		wg.Add(1)
+		go func(role string) {
+			defer wg.Done()
+			<-start
+			approval := approvalFor(ceremony, "same-operator", role, coordinator.now())
+			_, err := store.AddApproval(context.Background(), ceremony.ID, approval, coordinator.now())
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case err == nil:
+				successes++
+			case errors.Is(err, ErrHSMCeremonyReplay):
+				replays++
+			default:
+				unexpected = append(unexpected, err)
+			}
+		}(role)
+	}
+	close(start)
+	wg.Wait()
+
+	if successes != 1 || replays != 1 || len(unexpected) != 0 {
+		t.Fatalf("concurrent same-approver submissions: successes=%d replays=%d unexpected=%v", successes, replays, unexpected)
+	}
+	stored, err := store.Load(context.Background(), ceremony.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored.Approvals) != 1 || stored.Approvals[0].ApproverID != "same-operator" {
+		t.Fatalf("store violated approver uniqueness: %+v", stored.Approvals)
 	}
 }
