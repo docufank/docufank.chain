@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"encoding/hex"
 	"time"
 )
 
@@ -143,6 +144,9 @@ func (a *SandboxRailAdapter) QueryStatus(ctx context.Context, query StatusQuery)
 	}
 	if !validToken(query.ParticipantID, 64) || !validToken(query.IdempotencyKey, 35) ||
 		len(query.DigestHex) != 64 {
+		return RailSubmission{}, ErrInvalidStatusQuery
+	}
+	if _, err := hex.DecodeString(query.DigestHex); err != nil {
 		return RailSubmission{}, ErrInvalidStatusQuery
 	}
 	if err := ctx.Err(); err != nil {
