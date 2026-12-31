@@ -149,7 +149,8 @@ Implemented baseline in `pkg/institutional/identity.go` and `authorization.go`:
 - Vendor-neutral `HSMBackend` exposes health, key generation, public-key retrieval and signing. It has no private-key export method and no software-signing fallback.
 - Provisioning creates a key inside the HSM and registers only public metadata as `Pending`; activation is a separate dual-approved operation.
 - Lifecycle states are `Pending`, `Active`, `Suspended`, `Retired`, and terminal `Revoked`, with explicit transition rules.
-- Every provisioning and state transition requires two distinct approvals bound to the participant, operation ID, key ID, algorithm and target state.
+- Every provisioning and state transition requires two distinct approvals bound to the participant, operation ID, key ID, algorithm and target state; the approver IDs and operation digest are committed with the audit event.
+- HSM key generation must be idempotent for a participant + operation ID and reject reuse with different parameters.
 - `KeyLifecycleStore.Commit` must atomically persist state and its tamper-evident audit event. The store's `WithActiveKey` contract must hold a read lease/transaction through signing so a concurrent revocation or suspension cannot commit while a signature is being produced.
 - Signing re-reads active state, checks HSM health, compares the HSM public key with the registered key, and verifies the returned signature before releasing it.
 - HSM failures, key mismatch, invalid signatures and unavailable storage fail closed. If HSM generation succeeds but durable registration fails, the operation reports an orphaned HSM key for manual reconciliation; it does not silently delete or export key material.
