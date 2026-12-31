@@ -20,23 +20,23 @@ import (
 )
 
 var (
-	ErrLeaseHeld = errors.New("high-availability lease is held by another node")
-	ErrLeaseLost = errors.New("high-availability lease is expired or no longer owned")
-	ErrFencingTokenRejected = errors.New("stale fencing token rejected")
+	ErrLeaseHeld               = errors.New("high-availability lease is held by another node")
+	ErrLeaseLost               = errors.New("high-availability lease is expired or no longer owned")
+	ErrFencingTokenRejected    = errors.New("stale fencing token rejected")
 	ErrFencedOperationConflict = errors.New("operation identifier is already bound to another payload")
 	ErrRecoverySnapshotInvalid = errors.New("coordinated recovery snapshot is invalid")
 )
 
 const (
-	recoveryBackupVersion = 1
-	maxRecoveryBackupBytes = 128 << 20
+	recoveryBackupVersion     = 1
+	maxRecoveryBackupBytes    = 128 << 20
 	maxRecoveryComponentBytes = 64 << 20
 )
 
 type HALease struct {
-	Resource string `json:"resource"`
-	Owner string `json:"owner"`
-	Token uint64 `json:"fencing_token"`
+	Resource  string    `json:"resource"`
+	Owner     string    `json:"owner"`
+	Token     uint64    `json:"fencing_token"`
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
@@ -57,7 +57,7 @@ type FencedOperationStore interface {
 
 type HAController struct {
 	leases LeaseCoordinator
-	ops FencedOperationStore
+	ops    FencedOperationStore
 }
 
 func NewHAController(leases LeaseCoordinator, ops FencedOperationStore) (*HAController, error) {
@@ -103,10 +103,10 @@ func (c *HAController) Execute(ctx context.Context, lease HALease, operationID s
 // MemoryHAStore is a single-process reference implementation for tests and
 // local simulations. It is NOT a distributed production coordinator.
 type MemoryHAStore struct {
-	mu sync.Mutex
-	now func() time.Time
-	leases map[string]HALease
-	epochs map[string]uint64
+	mu         sync.Mutex
+	now        func() time.Time
+	leases     map[string]HALease
+	epochs     map[string]uint64
 	operations map[string][32]byte
 }
 
@@ -234,27 +234,27 @@ type SnapshotBarrier interface {
 }
 
 type recoveryComponentBlob struct {
-	Name string `json:"name"`
-	Data []byte `json:"data"`
+	Name   string `json:"name"`
+	Data   []byte `json:"data"`
 	SHA256 string `json:"sha256"`
 }
 
 type coordinatedRecoverySnapshot struct {
-	Version int `json:"version"`
-	CreatedAt time.Time `json:"created_at"`
+	Version    int                     `json:"version"`
+	CreatedAt  time.Time               `json:"created_at"`
 	Components []recoveryComponentBlob `json:"components"`
 }
 
 type coordinatedBackupEnvelope struct {
-	Version int `json:"version"`
-	Nonce []byte `json:"nonce"`
-	Ciphertext []byte `json:"ciphertext"`
+	Version        int    `json:"version"`
+	Nonce          []byte `json:"nonce"`
+	Ciphertext     []byte `json:"ciphertext"`
 	CiphertextHash string `json:"ciphertext_sha256"`
-	Signature []byte `json:"signature"`
+	Signature      []byte `json:"signature"`
 }
 
 type AuditLogRecoveryComponent struct {
-	ID string
+	ID  string
 	Log *AuditLog
 }
 
@@ -302,7 +302,7 @@ func (c AuditLogRecoveryComponent) ValidateSnapshot(ctx context.Context, data []
 }
 
 type IdempotencyRecoveryComponent struct {
-	ID string
+	ID    string
 	Store *DurableIdempotencyStore
 }
 
@@ -318,7 +318,9 @@ func (c IdempotencyRecoveryComponent) Snapshot(ctx context.Context) ([]byte, err
 	c.Store.mu.Lock()
 	defer c.Store.mu.Unlock()
 	records := make([]IdempotencyRecord, 0, len(c.Store.records))
-	for _, record := range c.Store.records { records = append(records, record) }
+	for _, record := range c.Store.records {
+		records = append(records, record)
+	}
 	sortIdempotencyRecords(records)
 	checksum, err := snapshotChecksum(records)
 	if err != nil {
@@ -369,7 +371,7 @@ func (c IdempotencyRecoveryComponent) ValidateSnapshot(ctx context.Context, data
 }
 
 type VerifiedRecoverySnapshot struct {
-	createdAt time.Time
+	createdAt  time.Time
 	components map[string][]byte
 }
 
@@ -385,7 +387,9 @@ func (s *VerifiedRecoverySnapshot) ComponentNames() []string {
 		return nil
 	}
 	names := make([]string, 0, len(s.components))
-	for name := range s.components { names = append(names, name) }
+	for name := range s.components {
+		names = append(names, name)
+	}
 	sort.Strings(names)
 	return names
 }
