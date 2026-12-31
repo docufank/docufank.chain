@@ -70,13 +70,6 @@ func (g *InstitutionalGateway) authorize(
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if identity.participantID != request.ParticipantID ||
-		!identity.notAfter.After(g.now()) ||
-		!containsStringFingerprint(nil, "") {
-		// The fingerprint membership check is performed against the signed
-		// participant record below; the final expression is intentionally not
-		// used as an authorization shortcut.
-	}
 	record, err := g.registry.Authorize(
 		request.ParticipantID, request.Rail, request.Currency, ParticipantSandbox,
 	)
