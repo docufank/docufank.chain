@@ -54,3 +54,12 @@ func (r *KeyRegistry) lookup(keyID, scheme string) (KeyRecord, bool) {
 	record.PublicKey = append([]byte(nil), record.PublicKey...)
 	return record, true
 }
+
+func (r *KeyRegistry) revoke(keyID string) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.keys, keyID)
+}
