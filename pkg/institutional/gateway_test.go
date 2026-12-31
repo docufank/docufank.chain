@@ -191,3 +191,25 @@ func TestInstitutionalGatewayRejectsIdempotencyDigestConflict(t *testing.T) {
 		t.Fatal("conflicting payload reached rail adapter")
 	}
 }
+
+func TestInstitutionalGatewayRequiresStatusReadGrantForDuplicate(t *testing.T) {
+	adapter := &gatewayTestAdapter{rail: RailBIFAST}
+	gateway, identity, request := newGatewayFixture(t, adapter)
+	authorizer, err := NewAuthorizer([]Grant{
+		{ParticipantID: "bank-a", ServiceID: "payments", Rail: RailBIFAST, Action: ActionPaymentSubmit},
+	}, gatewayAuditSink{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gateway.authorizer = authorizer
+
+	if _, err := gateway.Submit(context.Background(), identity, request, AttestationEvidence{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gateway.Submit(context.Background(), identity, request, AttestationEvidence{}); !errors.Is(err, ErrAccessDenied) {
+		t.Fatalf("expected status-read authorization denial, got %v", err)
+	}
+	if adapter.submit != 1 || adapter.query != 0 {
+		t.Fatalf("unauthorized status inquiry reached adapter: submit=%d query=%d", adapter.submit, adapter.query)
+	}
+}
