@@ -56,10 +56,10 @@ Do not place institutional private keys, HSM PINs, API credentials, or founder w
 Implemented as a deterministic mapper for pacs.008.001.08:
 - participant-side account/name/BIC resolution is performed through an injected off-chain resolver;
 - IDR amounts are emitted as integer Rupiah values (IDR has zero minor-unit decimal places);
-- participant settlement method and charge bearer are explicit profile inputs;
+- participant settlement method, settlement date, and charge bearer are explicit profile inputs (settlement date is never inferred from the server clock);
 - payment identifiers are derived from the idempotency key.
 
-Important limitation: this is a message mapping scaffold, not a participant-certified schema/profile. No participant XSD validation, Business Application Header (head.001), proprietary extensions, signing envelope, or bank-specific field/limit rules are bundled. The participant must provide the exact message definition version, XSD, usage guidelines, mandatory fields, BIC/agent rules, and sample accepted/rejected messages. Do not send this message to a live rail until the participant's validator accepts it.
+Important limitation: this is a message mapping scaffold, not a participant-certified schema/profile. No participant XSD validation, Business Application Header (head.001), proprietary extensions, signing envelope, or bank-specific field/limit rules are bundled. Institutional key metadata currently lives in the process memory only; a durable, audited key store and recovery process must be integrated before institutional deployment. BLS verification requires CGO; CGO-disabled builds compile using a fail-closed stub that rejects BLS operations. The participant must provide the exact message definition version, XSD, usage guidelines, mandatory fields, BIC/agent rules, and sample accepted/rejected messages. Do not send this message to a live rail until the participant's validator accepts it.
 
 ## 4. BI-FAST and BI-RTGS sandbox
 
@@ -78,13 +78,13 @@ These adapters do not open sockets, call Bank Indonesia, or move money. They are
 
 ### BI-FAST participant prerequisites
 
-Bank Indonesia's BI-FAST provisions describe the participant-side infrastructure and connection model, including a BI-FAST Connector or BI-FAST transactional/informational API, as well as data communication network and other required infrastructure. A participant cannot simply send traffic from a public blockchain node into BI-FAST. The bank/authorized participant must provide its current technical pack, test environment, credentials, connectivity requirements, and certification process.
+Bank Indonesia's BI-FAST provisions (PADG 17/2023, as amended by PADG 14/2025) describe the participant-side infrastructure and connection model, including a BI-FAST Connector or BI-FAST transactional/informational API, data communication network, and other required infrastructure. The 2025 amendment also strengthens fraud detection, incident response/recovery, reconciliation, and system security duties. A participant cannot simply send traffic from a public blockchain node into BI-FAST. The bank/authorized participant must provide its current technical pack, test environment, credentials, connectivity requirements, and certification process.
 
-Reference: https://jdih.bi.go.id/api/WebJDIH/GetFilePeraturan/643
+References: https://jdih.bi.go.id/api/WebJDIH/GetFilePeraturan/643 and https://www.bi.go.id/id/publikasi/peraturan/Documents/FAQ-PADG-142025.pdf
 
 ### BI-RTGS participant prerequisites
 
-BI-RTGS is a separate high-value settlement rail. The bank/authorized participant must supply its current participant technical specifications, settlement account and operational controls, certification test cases, network and security profile, and reconciliation procedures. No production or sandbox endpoint is assumed or hardcoded in this repository.
+BI-RTGS is a separate high-value settlement rail governed by PADG 24/2025 (effective 31 October 2025). The bank/authorized participant must supply its current participant technical specifications, settlement account and operational controls, certification test cases, network and security profile, and reconciliation procedures. No production or sandbox endpoint is assumed or hardcoded in this repository. The 2025 provisions also contemplate a web-based participant platform; do not assume an undocumented direct blockchain-to-RTGS API.
 
 ## 5. Production gate
 
