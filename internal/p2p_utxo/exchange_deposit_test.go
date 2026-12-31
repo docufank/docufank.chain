@@ -1,8 +1,8 @@
 package p2p_utxo
 
 import (
-	"testing",
 	"sync"
+	"testing"
 
 	"github.com/docufank/docufank.chain/internal/utxoblock"
 )
