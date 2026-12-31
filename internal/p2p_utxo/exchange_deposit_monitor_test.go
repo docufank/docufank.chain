@@ -3,7 +3,6 @@ package p2p_utxo
 import (
 	"path/filepath"
 	"testing"
-
 )
 
 func TestExchangeDepositMonitorRestoresReorgStateAfterRestart(t *testing.T) {
