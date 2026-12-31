@@ -3,6 +3,7 @@ package institutional
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -153,7 +154,7 @@ func hashKeyAuditPayload(payload keyAuditRecordPayload) ([32]byte, error) {
 	if err != nil {
 		return [32]byte{}, err
 	}
-	return sha256.Sum256(append([]byte("DOCUFANK/INSTITUTIONAL/KEY-AUDIT/V1\\x00"), encoded...)), nil
+	return sha256.Sum256(append([]byte("DOCUFANK/INSTITUTIONAL/KEY-AUDIT/V1\x00"), encoded...)), nil
 }
 
 func validateKeyAuditEvent(event KeyAuditEvent) error {
