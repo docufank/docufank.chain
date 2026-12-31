@@ -78,13 +78,13 @@ These adapters do not open sockets, call Bank Indonesia, or move money. They are
 
 ### BI-FAST participant prerequisites
 
-Bank Indonesia's BI-FAST provisions (PADG 17/2023, as amended by PADG 14/2025) describe the participant-side infrastructure and connection model, including a BI-FAST Connector or BI-FAST transactional/informational API, data communication network, and other required infrastructure. The 2025 amendment also strengthens fraud detection, incident response/recovery, reconciliation, and system security duties. A participant cannot simply send traffic from a public blockchain node into BI-FAST. The bank/authorized participant must provide its current technical pack, test environment, credentials, connectivity requirements, and certification process.
+As checked on 31 December 2026, the BI-FAST base rule is PADG 17/2023, amended by PADG 1/2025, PADG 14/2025, and PADG 3/2026. The participant-side connection model includes a BI-FAST Connector or BI-FAST transactional/informational API, data communication network, and other required infrastructure. PADG 14/2025 FAQ describes FDS, incident response/recovery, periodic reconciliation, and information-system security duties; the later PADG 3/2026 amendment must also be included in the participant's current technical and certification pack. A participant cannot simply send traffic from a public blockchain node into BI-FAST. The bank/authorized participant must provide its current technical pack, test environment, credentials, connectivity requirements, and certification process.
 
-References: https://jdih.bi.go.id/api/WebJDIH/GetFilePeraturan/643 and https://www.bi.go.id/id/publikasi/peraturan/Documents/FAQ-PADG-142025.pdf
+References: https://jdih.bi.go.id/Web/DaftarPeraturan/Detail/11886 (PADG 3/2026), https://jdih.bi.go.id/Web/Beranda/DetailPeraturan/1094 (PADG 14/2025), https://www.bi.go.id/id/publikasi/peraturan/Documents/FAQ-PADG-142025.pdf, and https://jdih.bi.go.id/Web/DaftarPeraturan
 
 ### BI-RTGS participant prerequisites
 
-BI-RTGS is a separate high-value settlement rail governed by PADG 24/2025 (effective 31 October 2025). The bank/authorized participant must supply its current participant technical specifications, settlement account and operational controls, certification test cases, network and security profile, and reconciliation procedures. No production or sandbox endpoint is assumed or hardcoded in this repository. The 2025 provisions also contemplate a web-based participant platform; do not assume an undocumented direct blockchain-to-RTGS API.
+BI-RTGS is a separate high-value settlement rail governed by PADG 24/2025 (effective 31 October 2025). Current participation rules must also be checked against PADG 27/2026, and the information-security baseline against PADG 29/2026. PADG 24/2025 describes a web-based BI-RTGS Payment Gateway and participant duties including periodic reconciliation, at-least-annual information-system audit, system security, and incident response/recovery. The bank/authorized participant must supply its current participant technical specifications, settlement account and operational controls, certification test cases, network and security profile, and reconciliation procedures. Do not assume an undocumented direct blockchain-to-RTGS API.
 
 ## 5. Production gate
 
@@ -102,7 +102,7 @@ The production gate can only be changed after all of the following are supplied 
 8. Load, latency, timeout, duplicate, replay, partial outage, failover, recovery, and settlement reconciliation results meeting participant SLAs.
 9. Written participant and regulator approvals where required.
 
-No code change in this repository can grant BI participation, regulator approval, or independent audit sign-off.
+Regulatory source list is time-sensitive and was checked on 31 December 2026; the participant and its legal/compliance counsel must verify the latest consolidated text and participant circulars before integration. No code change in this repository can grant BI participation, regulator approval, or independent audit sign-off.
 
 ## 6. Test and release checklist
 
