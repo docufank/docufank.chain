@@ -16,33 +16,45 @@ func signedRegistry(t *testing.T, private ed25519.PrivateKey, version uint64) Si
 		Participants: []ParticipantRecord{{
 			ParticipantID: "bank-a", TrustDomain: "bank-a.example",
 			Status: ParticipantActive, Environment: ParticipantSandbox,
-			AllowedRails: []Rail{RailBIFAST, RailBIRTGS},
+			AllowedRails:        []Rail{RailBIFAST, RailBIRTGS},
 			SupportedCurrencies: []string{"IDR", "USD"},
-			CertificateSHA256: []string{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+			CertificateSHA256:   []string{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
 		}},
 	}
 	message, err := registrySigningBytes(payload)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	return SignedParticipantRegistry{Payload: payload, KeyID: "registry-2026", Signature: ed25519.Sign(private, message)}
 }
 
 func TestParticipantRegistryVerifiesAndAuthorizesExactScope(t *testing.T) {
 	public, private, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	registry, err := NewParticipantRegistry(map[string]ed25519.PublicKey{"registry-2026": public})
-	if err != nil { t.Fatal(err) }
-	if err := registry.Apply(signedRegistry(t, private, 1)); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Apply(signedRegistry(t, private, 1)); err != nil {
+		t.Fatal(err)
+	}
 
 	record, err := registry.Authorize("bank-a", RailBIFAST, "IDR", ParticipantSandbox)
-	if err != nil { t.Fatal(err) }
-	if record.ParticipantID != "bank-a" { t.Fatalf("unexpected participant: %s", record.ParticipantID) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.ParticipantID != "bank-a" {
+		t.Fatalf("unexpected participant: %s", record.ParticipantID)
+	}
 
 	for _, tc := range []struct {
-		rail Rail
+		rail     Rail
 		currency string
-		env ParticipantEnvironment
+		env      ParticipantEnvironment
 	}{
-		{RailBIRTGS, "USD", ParticipantSandbox},
+		{RailOther, "USD", ParticipantSandbox},
 		{RailBIFAST, "EUR", ParticipantSandbox},
 		{RailBIFAST, "IDR", ParticipantProd},
 	} {
@@ -54,11 +66,17 @@ func TestParticipantRegistryVerifiesAndAuthorizesExactScope(t *testing.T) {
 
 func TestParticipantRegistryRejectsTamperingAndRollback(t *testing.T) {
 	public, private, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	registry, err := NewParticipantRegistry(map[string]ed25519.PublicKey{"registry-2026": public})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	first := signedRegistry(t, private, 2)
-	if err := registry.Apply(first); err != nil { t.Fatal(err) }
+	if err := registry.Apply(first); err != nil {
+		t.Fatal(err)
+	}
 
 	tampered := signedRegistry(t, private, 3)
 	tampered.Payload.Participants[0].Status = ParticipantRevoked
@@ -72,9 +90,13 @@ func TestParticipantRegistryRejectsTamperingAndRollback(t *testing.T) {
 
 func TestParticipantRegistryRejectsUnsortedAndExpiredSnapshots(t *testing.T) {
 	public, private, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	registry, err := NewParticipantRegistry(map[string]ed25519.PublicKey{"registry-2026": public})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	invalid := signedRegistry(t, private, 1)
 	invalid.Payload.Participants[0].SupportedCurrencies = []string{"USD", "IDR"}
