@@ -37,9 +37,9 @@ func (r *KeyRegistry) RegisterBLS(keyID string, publicKey, proofOfPossession []b
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.keys[keyID] = KeyRecord{
-		ID: keyID,
-		Scheme: SchemeBLSPOP,
-		PublicKey: append([]byte(nil), publicKey...),
+		ID:                        keyID,
+		Scheme:                    SchemeBLSPOP,
+		PublicKey:                 append([]byte(nil), publicKey...),
 		ProofOfPossessionVerified: true,
 	}
 	return nil
