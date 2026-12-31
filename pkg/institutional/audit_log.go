@@ -22,10 +22,10 @@ const (
 )
 
 var (
-	ErrAuditLogCorrupt   = errors.New("tamper-evident audit log is corrupt")
-	ErrAuditLogPoisoned  = errors.New("audit log writer is poisoned after an I/O failure")
-	ErrAuditEventInvalid = errors.New("invalid audit event")
-	ErrAuditLogCapacity  = errors.New("audit log reached its configured file size limit")
+	ErrAuditLogCorrupt        = errors.New("tamper-evident audit log is corrupt")
+	ErrAuditLogPoisoned       = errors.New("audit log writer is poisoned after an I/O failure")
+	ErrAuditEventInvalid      = errors.New("invalid audit event")
+	ErrAuditLogCapacity       = errors.New("audit log reached its configured file size limit")
 	ErrAuditCheckpointInvalid = errors.New("audit checkpoint is invalid or does not match the log")
 )
 
@@ -207,9 +207,9 @@ func (l *AuditLog) CreateCheckpoint(ctx context.Context) (AuditCheckpoint, error
 		return AuditCheckpoint{}, ErrAuditCheckpointInvalid
 	}
 	payload := auditCheckpointPayload{
-		Version: 1,
-		Sequence: l.sequence,
-		TailHash: l.tailHash,
+		Version:   1,
+		Sequence:  l.sequence,
+		TailHash:  l.tailHash,
 		CreatedAt: time.Now().UTC(),
 	}
 	encoded, err := json.Marshal(payload)
@@ -225,9 +225,9 @@ func (l *AuditLog) CreateCheckpoint(ctx context.Context) (AuditCheckpoint, error
 		return AuditCheckpoint{}, ErrAuditCheckpointInvalid
 	}
 	return AuditCheckpoint{
-		Version: payload.Version,
-		Sequence: payload.Sequence,
-		TailHash: payload.TailHash,
+		Version:   payload.Version,
+		Sequence:  payload.Sequence,
+		TailHash:  payload.TailHash,
 		CreatedAt: payload.CreatedAt,
 		Signature: signature,
 	}, nil
@@ -243,9 +243,9 @@ func VerifyAuditCheckpoint(checkpoint AuditCheckpoint, publicKey ed25519.PublicK
 		return ErrAuditCheckpointInvalid
 	}
 	payload := auditCheckpointPayload{
-		Version: checkpoint.Version,
-		Sequence: checkpoint.Sequence,
-		TailHash: checkpoint.TailHash,
+		Version:   checkpoint.Version,
+		Sequence:  checkpoint.Sequence,
+		TailHash:  checkpoint.TailHash,
 		CreatedAt: checkpoint.CreatedAt,
 	}
 	encoded, err := json.Marshal(payload)
