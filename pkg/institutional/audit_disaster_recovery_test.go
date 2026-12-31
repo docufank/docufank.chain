@@ -18,6 +18,21 @@ func auditTestKey(t *testing.T) (ed25519.PublicKey, ed25519.PrivateKey) {
 	return publicKey, privateKey
 }
 
+type testAuditSigner struct {
+	privateKey ed25519.PrivateKey
+}
+
+func (s testAuditSigner) PublicKey() ed25519.PublicKey {
+	return append(ed25519.PublicKey(nil), s.privateKey.Public().(ed25519.PublicKey)...)
+}
+
+func (s testAuditSigner) SignAudit(ctx context.Context, message []byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return ed25519.Sign(s.privateKey, message), nil
+}
+
 func auditTestEvent(requestID string) AuditEvent {
 	return AuditEvent{
 		At: time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC),
@@ -34,7 +49,7 @@ func auditTestEvent(requestID string) AuditEvent {
 func TestAuditLogAppendVerifyAndReopen(t *testing.T) {
 	publicKey, privateKey := auditTestKey(t)
 	path := filepath.Join(t.TempDir(), "audit", "events.log")
-	log, err := OpenAuditLog(path, privateKey)
+	log, err := OpenAuditLog(path, testAuditSigner{privateKey: privateKey})
 	if err != nil { t.Fatal(err) }
 	if err := log.Append(context.Background(), auditTestEvent("request-1")); err != nil { t.Fatal(err) }
 	if err := log.Append(context.Background(), auditTestEvent("request-2")); err != nil { t.Fatal(err) }
@@ -76,7 +91,7 @@ func TestAuditLogRejectsWrongSigningKeyAndInvalidEvent(t *testing.T) {
 	_, wrongKey := auditTestKey(t)
 	path := filepath.Join(t.TempDir(), "audit.log")
 	if _, err := OpenAuditLog(path, privateKey); err != nil { t.Fatal(err) }
-	if _, err := OpenAuditLog(path, wrongKey); !errors.Is(err, ErrAuditLogCorrupt) {
+	if _, err := OpenAuditLog(path, testAuditSigner{privateKey: wrongKey}); !errors.Is(err, ErrAuditLogCorrupt) {
 		t.Fatalf("expected signing key mismatch rejection, got %v", err)
 	}
 	log, err := OpenAuditLog(path, privateKey)
@@ -92,11 +107,11 @@ func TestEncryptedAuditBackupRestoreAndTamperDetection(t *testing.T) {
 	if _, err := rand.Read(encryptionKey); err != nil { t.Fatal(err) }
 	dir := t.TempDir()
 	source := filepath.Join(dir, "audit.log")
-	log, err := OpenAuditLog(source, privateKey)
+	log, err := OpenAuditLog(source, testAuditSigner{privateKey: privateKey})
 	if err != nil { t.Fatal(err) }
 	if err := log.Append(context.Background(), auditTestEvent("request-1")); err != nil { t.Fatal(err) }
 	backup := filepath.Join(dir, "backup", "audit.backup")
-	if err := CreateEncryptedAuditBackup(source, backup, privateKey, encryptionKey); err != nil { t.Fatal(err) }
+	if err := CreateEncryptedAuditBackup(context.Background(), source, backup, testAuditSigner{privateKey: privateKey}, encryptionKey); err != nil { t.Fatal(err) }
 	restored := filepath.Join(dir, "restore", "audit.log")
 	if err := RestoreEncryptedAuditBackup(backup, restored, publicKey, encryptionKey); err != nil { t.Fatal(err) }
 	sequence, _, err := VerifyAuditLog(restored, publicKey)
