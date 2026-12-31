@@ -74,7 +74,7 @@ Covered by tests:
 - settlement receipt reconciliation detects missing and mismatched bank-side records;
 - BI-FAST and BI-RTGS rail/participant mismatches are rejected.
 
-These adapters do not open sockets, call Bank Indonesia, or move money. They are simulators, not official BI sandbox connectors or certification tests.
+These adapters do not open sockets, call Bank Indonesia, or move money. They are simulators, not official BI sandbox connectors or certification tests. A checksummed, owner-only local sandbox snapshot now exercises process-restart recovery and settlement-state restoration. The checksum detects accidental corruption, not malicious tampering; this local file is not replicated, authenticated, or suitable as a production ledger.
 
 ### BI-FAST participant prerequisites
 
@@ -114,6 +114,7 @@ No code change in this repository can grant BI participation, regulator approval
 - [x] pacs.008.001.08 mapping with synthetic sandbox parties.
 - [x] BI-FAST/BI-RTGS in-memory sandbox state transitions and idempotency.
 - [x] Unknown-outcome resolution and sandbox settlement reconciliation.
+- [x] Local sandbox process-restart recovery and corrupted-snapshot rejection.
 - [x] Production mode hard-locked.
 - [ ] Normative BLS signature vectors for the G2-signature variant (draft-06 Appendix B is TBA); run an independent upstream interoperability corpus and confirm compatibility with active draft-07.
 - [ ] Vendor-specific HSM integration and hardware key ceremony.
@@ -121,7 +122,7 @@ No code change in this repository can grant BI participation, regulator approval
 - [ ] Official BI-FAST sandbox credentials, connector/API execution, and participant certification.
 - [ ] Official BI-RTGS sandbox, settlement-account tests, and participant certification.
 - [ ] Independent security/cryptographic audit and regulatory/legal approvals.
-- [ ] Production load, failover, disaster recovery, and settlement reconciliation test evidence.
+- [ ] Multi-node failover, replicated journal, production load, disaster recovery, and participant-authoritative settlement reconciliation test evidence.
 
 ## 7. Non-regression
 
