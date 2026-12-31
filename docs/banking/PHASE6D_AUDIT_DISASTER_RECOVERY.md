@@ -43,10 +43,12 @@ escrow/recovery belong to the institution's KMS/HSM policy. Keep backup copies i
   this file. Production requires a transactional audit service or WORM/object
   lock storage, independent replication, access separation, trusted time,
   monitoring, retention policy, and externally anchored checkpoints.
-- A hash chain detects edits relative to a trusted key and known checkpoint;
-  it cannot by itself prove that an attacker with write access did not truncate
-  the newest suffix. Export signed checkpoints to a separately controlled
-  system and alert on sequence/tail regressions.
+- Signed checkpoints are supported by AuditLog.CreateCheckpoint and
+  VerifyAuditLogWithCheckpoint. Export checkpoints to a separately controlled
+  WORM/immutable system on a defined schedule; verification detects truncation
+  before the latest trusted checkpoint and sequence/tail regressions. A suffix
+  written after the most recent external checkpoint is not protected against
+  truncation until a newer checkpoint is independently anchored.
 - Backups are limited to 64 MiB of source audit data in this implementation.
   Plan rotation/segmentation and retention before growth approaches this cap.
 - AES-GCM key material is never persisted by these functions. A caller must
@@ -62,5 +64,6 @@ escrow/recovery belong to the institution's KMS/HSM policy. Keep backup copies i
 ## Test coverage
 
 Tests cover append/reopen, chain verification, record mutation, truncation,
+signed checkpoint verification and anchored suffix-truncation detection,
 wrong signing key, invalid events, encrypted backup/restore, wrong encryption
 key, backup tampering, and no-overwrite restore behavior.
