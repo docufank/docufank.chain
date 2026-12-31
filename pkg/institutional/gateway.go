@@ -81,6 +81,7 @@ func (g *InstitutionalGateway) authorize(
 		return nil, err
 	}
 	if identity.participantID != request.ParticipantID ||
+		identity.trustDomain != record.TrustDomain ||
 		!identity.notAfter.After(g.now()) ||
 		!containsString(record.CertificateSHA256, identity.certificateSHA256) {
 		return nil, ErrGatewayIdentityScope
