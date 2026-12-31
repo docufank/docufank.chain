@@ -17,6 +17,7 @@ type ceremonyAuditStub struct {
 	events []HSMCeremonyAuditEvent
 	err    error
 }
+
 func (a *ceremonyAuditStub) AppendCeremonyEvent(_ context.Context, event HSMCeremonyAuditEvent) error {
 	if a.err != nil {
 		return a.err
@@ -29,6 +30,7 @@ type ceremonyExecutorStub struct {
 	calls int
 	err   error
 }
+
 func (e *ceremonyExecutorStub) ExecuteCeremony(context.Context, HSMKeyCeremony) error {
 	e.calls++
 	return e.err
