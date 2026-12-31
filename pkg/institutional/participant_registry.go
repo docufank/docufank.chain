@@ -228,8 +228,7 @@ func (r *ParticipantRegistry) Authorize(participantID string, rail Rail, currenc
 	return cloneParticipantRecord(record), nil
 }
 
-
- // AuthorizeRail is used for read-only status/reconciliation operations where
+// AuthorizeRail is used for read-only status/reconciliation operations where
  // the original transaction's currency may no longer be in the participant's
  // current submission allowlist. It still enforces active status, rail and
  // environment; payment submission must use Authorize with an exact currency.
