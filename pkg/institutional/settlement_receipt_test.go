@@ -106,13 +106,15 @@ func TestReconciliationSeparatesMissingUnexpectedAndMismatch(t *testing.T) {
 	local := []IdempotencyRecord{
 		{ParticipantID: "participant-a", IdempotencyKey: "payment-0001", DigestHex: digest, Rail: RailBIFAST},
 		{ParticipantID: "participant-a", IdempotencyKey: "payment-0002", DigestHex: digest, Rail: RailBIRTGS},
+		{ParticipantID: "participant-a", IdempotencyKey: "payment-0003", DigestHex: digest, Rail: RailBIFAST},
 	}
 	unexpected := receipt
 	unexpected.IdempotencyKey = "payment-9999"
 	sum := receiptDigest(unexpected)
 	unexpected.Signature = ed25519.Sign(private, sum[:])
 	mismatch := receipt
-	mismatch.Rail = RailBIRTGS
+	mismatch.IdempotencyKey = "payment-0002"
+	mismatch.Rail = RailBIFAST
 	sum = receiptDigest(mismatch)
 	mismatch.Signature = ed25519.Sign(private, sum[:])
 	report, err := ReconcileSettlementReceipts(local, []SettlementReceipt{receipt, unexpected, mismatch}, verifier)
