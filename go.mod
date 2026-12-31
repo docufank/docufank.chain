@@ -3,7 +3,9 @@ module github.com/docufank/docufank.chain
 go 1.24.2
 
 require (
+	github.com/btcsuite/btcd/btcec/v2 v2.3.5
 	github.com/cockroachdb/pebble/v2 v2.0.9
+	github.com/supranational/blst v0.3.17
 	golang.org/x/term v0.34.0
 )
 
