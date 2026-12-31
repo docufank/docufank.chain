@@ -202,9 +202,9 @@ func (g *InstitutionalGateway) resolveExisting(
 		}, nil
 	}
 	result, err := adapter.QueryStatus(ctx, StatusQuery{
-		ParticipantID: record.ParticipantID,
+		ParticipantID:  record.ParticipantID,
 		IdempotencyKey: record.IdempotencyKey,
-		DigestHex: record.DigestHex,
+		DigestHex:      record.DigestHex,
 	})
 	if err != nil {
 		return RailSubmission{Rail: record.Rail, Status: StatusUnknown, DigestHex: record.DigestHex}, err
