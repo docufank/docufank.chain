@@ -67,11 +67,9 @@ func (c Config) Validate() error {
 		}
 		return nil
 	case ModeProduction:
-		if !c.AllowLiveSubmission || c.ParticipantID == "" || c.ApprovalReference == "" ||
-			!c.HSMRequired || !c.DualControlRequired || !c.MutualTLSRequired {
-			return errors.New("production requires explicit live enablement, approved participant reference, HSM, dual control, and mTLS")
-		}
-		return nil
+		// No production rail connector is shipped in this release. Declared
+		// approval flags are not evidence of BI/participant certification.
+		return errors.New("production mode is locked: participant certification, regulator approval, independent audit, and a reviewed live connector are not implemented")
 	default:
 		return fmt.Errorf("unsupported banking bridge mode %q", c.Mode)
 	}
