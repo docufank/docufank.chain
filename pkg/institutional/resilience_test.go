@@ -141,7 +141,9 @@ func TestResilienceManagerBoundsScopeAllocation(t *testing.T) {
 }
 
 func TestResilienceManagerConcurrentScopes(t *testing.T) {
-	manager, err := NewResilienceManager(testResilienceConfig())
+	config := testResilienceConfig()
+	config.MaxConcurrent = 40
+	manager, err := NewResilienceManager(config)
 	if err != nil {
 		t.Fatal(err)
 	}
