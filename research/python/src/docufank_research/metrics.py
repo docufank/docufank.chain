@@ -28,10 +28,10 @@ class Event:
             raise ValueError("unsupported rail")
         if len(self.currency) != 3 or not self.currency.isascii() or not self.currency.isupper() or not self.currency.isalpha():
             raise ValueError("currency must be an uppercase ISO 4217 alpha code")
-        if isinstance(self.amount_minor, bool) or self.amount_minor <= 0:
-            raise ValueError("amount_minor must be a positive integer")
-        if not isinstance(self.amount_minor, int):
+        if isinstance(self.amount_minor, bool) or not isinstance(self.amount_minor, int):
             raise ValueError("amount_minor must be an integer; floats are forbidden")
+        if self.amount_minor <= 0:
+            raise ValueError("amount_minor must be a positive integer")
         if self.occurred_at.tzinfo is None:
             raise ValueError("occurred_at must be timezone-aware")
         if self.outcome not in {"ACCEPTED", "REJECTED", "SETTLED", "UNKNOWN"}:
