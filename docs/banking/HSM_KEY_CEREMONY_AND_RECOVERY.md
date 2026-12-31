@@ -70,3 +70,49 @@ restore.
 
 No founder wallet, founder key, wallet backup or blockchain mining key is part
 of this institutional HSM workflow.
+
+
+## Phase 3D — durable SQL ceremony persistence
+
+`SQLHSMCeremonyStore` adds a PostgreSQL-backed implementation of
+`HSMCeremonyStore`. Ceremony payloads are stored with participant/state
+columns, a monotonic row version, and update timestamp. A separate approval
+table enforces unique `(ceremony_id, approver_id)` and
+`(ceremony_id, role)` constraints. Approval and state updates use
+serializable transactions and row-level locking; state changes update both
+the indexed state column and the integrity-checked payload.
+
+The schema is created through `EnsureSchema` for development and controlled
+migration workflows. Production should apply equivalent reviewed migrations
+with a dedicated migration identity; the online service role should receive
+only the minimum required table privileges. Back up the ceremony and approval
+tables together and test restore consistency.
+
+This is a PostgreSQL implementation contract, not proof of production HA.
+No real PostgreSQL integration test, multi-region failover test, or
+cross-datacenter fencing test is claimed by the repository CI. The store
+provides database transaction serialization and row locking, but deployment
+must still use a supported PostgreSQL topology, durable storage, synchronous
+commit policy appropriate to the institution, monitored replication, and
+operational failover controls. Audit sink writes are not automatically part
+of the same SQL transaction unless the deployment supplies a shared
+transactional audit implementation.
+
+The application payload contains public metadata and approval signatures,
+never HSM private key material or credentials. Restrict access to these
+tables, encrypt database volumes and backups, rotate database credentials,
+and avoid logging payloads or raw driver errors to external clients.
+
+## Monitoring and operational signals
+
+Operators should monitor database reachability, transaction failures,
+serialization retries, approval conflicts, stale executing ceremonies,
+ceremony age, and audit-sink availability. Metrics must use bounded labels
+such as outcome and ceremony kind; do not label metrics with ceremony IDs,
+participant IDs, approver IDs, key IDs, certificate fingerprints, or error
+strings. A stale `executing` ceremony is a manual reconciliation case, not
+permission to automatically retry an HSM operation.
+
+The repository does not claim a deployed metrics exporter, alert manager,
+PostgreSQL cluster, or vendor HSM health integration. These remain deployment
+acceptance items.
