@@ -54,37 +54,38 @@ type RailAdapter interface {
 // has no automatic retry loop: timeout/connection loss may mean the rail
 // accepted the payment. Call QueryStatus with the same key and digest first.
 type SandboxRailAdapter struct {
-	rail    Rail
-	gateway RailGateway
-	timeout time.Duration
+	rail     Rail
+	gateway  RailGateway
+	verifier Verifier
+	timeout  time.Duration
 }
 
-func NewSandboxRailAdapter(rail Rail, gateway RailGateway, timeout time.Duration) (*SandboxRailAdapter, error) {
+func NewSandboxRailAdapter(rail Rail, gateway RailGateway, verifier Verifier, timeout time.Duration) (*SandboxRailAdapter, error) {
 	if rail != RailBIFAST && rail != RailBIRTGS && rail != RailOther {
 		return nil, fmt.Errorf("unsupported payment rail %q", rail)
 	}
-	if gateway == nil || !gateway.SandboxOnly() || gateway.Environment() != EnvironmentSandbox {
+	if gateway == nil || verifier == nil || !gateway.SandboxOnly() || gateway.Environment() != EnvironmentSandbox {
 		return nil, ErrSandboxRequired
 	}
 	if timeout <= 0 || timeout > 2*time.Minute {
 		return nil, errors.New("rail adapter timeout must be between 1ns and 2m")
 	}
-	return &SandboxRailAdapter{rail: rail, gateway: gateway, timeout: timeout}, nil
+	return &SandboxRailAdapter{rail: rail, gateway: gateway, verifier: verifier, timeout: timeout}, nil
 }
 
-func NewBIFASTSandboxAdapter(gateway RailGateway, timeout time.Duration) (RailAdapter, error) {
-	return NewSandboxRailAdapter(RailBIFAST, gateway, timeout)
+func NewBIFASTSandboxAdapter(gateway RailGateway, verifier Verifier, timeout time.Duration) (RailAdapter, error) {
+	return NewSandboxRailAdapter(RailBIFAST, gateway, verifier, timeout)
 }
 
-func NewBIRTGSSandboxAdapter(gateway RailGateway, timeout time.Duration) (RailAdapter, error) {
-	return NewSandboxRailAdapter(RailBIRTGS, gateway, timeout)
+func NewBIRTGSSandboxAdapter(gateway RailGateway, verifier Verifier, timeout time.Duration) (RailAdapter, error) {
+	return NewSandboxRailAdapter(RailBIRTGS, gateway, verifier, timeout)
 }
 
 // NewInternationalSandboxAdapter is a generic contract for an institution's
 // approved international-network test environment. It does not imply SWIFT,
 // SEPA, Fedwire, or any other live network connectivity or certification.
-func NewInternationalSandboxAdapter(gateway RailGateway, timeout time.Duration) (RailAdapter, error) {
-	return NewSandboxRailAdapter(RailOther, gateway, timeout)
+func NewInternationalSandboxAdapter(gateway RailGateway, verifier Verifier, timeout time.Duration) (RailAdapter, error) {
+	return NewSandboxRailAdapter(RailOther, gateway, verifier, timeout)
 }
 
 func (a *SandboxRailAdapter) Rail() Rail {
@@ -102,11 +103,24 @@ func (a *SandboxRailAdapter) Environment() RailEnvironment {
 }
 
 func (a *SandboxRailAdapter) Submit(ctx context.Context, request PaymentRequest, evidence AttestationEvidence) (RailSubmission, error) {
-	if a == nil || a.gateway == nil || ctx == nil {
+	if a == nil || a.gateway == nil || a.verifier == nil || ctx == nil {
 		return RailSubmission{}, errors.New("rail adapter is not initialized")
 	}
 	if request.Rail != a.rail {
 		return RailSubmission{}, ErrRailMismatch
+	}
+	if err := request.Validate(time.Now()); err != nil {
+		return RailSubmission{}, err
+	}
+	digest, err := request.Digest()
+	if err != nil {
+		return RailSubmission{}, err
+	}
+	if err := evidence.Validate(digest); err != nil {
+		return RailSubmission{}, err
+	}
+	if err := a.verifier.Verify(ctx, request, digest, evidence); err != nil {
+		return RailSubmission{}, fmt.Errorf("%w: %v", ErrVerificationFailed, err)
 	}
 	if err := ctx.Err(); err != nil {
 		return RailSubmission{}, err
