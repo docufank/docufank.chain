@@ -55,7 +55,9 @@ func createCeremony(t *testing.T, c *HSMCeremonyCoordinator) HSMKeyCeremony {
 		RequiredRoles: []string{"key-custodian", "security-officer"},
 		ExpiresAt: c.now().Add(time.Hour),
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	return ceremony
 }
 
