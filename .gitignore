@@ -63,3 +63,20 @@ backups/
 
 # RPC test artifacts
 internal/rpc/test_*.json
+
+# Founder and encrypted wallet protection (never commit these files)
+wallet.encrypted*.json
+wallet*.encrypted.json
+wallet-recovery-backup/
+founder-wallet/
+founder-wallet*/
+private-keys/
+private_keys/
+*.wallet
+*.wallet.json
+*.mnemonic
+*.privkey
+*.privatekey
+
+# Timestamped encrypted wallet backups
+wallet.encrypted*.json.bak-*

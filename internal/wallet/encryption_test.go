@@ -281,3 +281,49 @@ func contains(data, value []byte) bool {
 
 	return false
 }
+
+func TestSaveEncryptedReplacePreservesPreviousEncryptedWallet(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "wallet.encrypted.json")
+	w := New()
+	first, err := w.NewAccount("primary")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveEncrypted(path, w, []byte(testWalletPassword)); err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := w.NewAccount("secondary")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveEncryptedReplace(path, w, []byte(testWalletPassword)); err != nil {
+		t.Fatalf("SaveEncryptedReplace failed: %v", err)
+	}
+
+	current, err := LoadEncrypted(path, []byte(testWalletPassword))
+	if err != nil {
+		t.Fatalf("load updated wallet: %v", err)
+	}
+	if len(current.Accounts) != 2 {
+		t.Fatalf("expected 2 current accounts, got %d", len(current.Accounts))
+	}
+	if current.Accounts[0].Address != first.Address || current.Accounts[1].Address != second.Address {
+		t.Fatal("updated wallet accounts do not match")
+	}
+
+	backups, err := filepath.Glob(path + ".bak-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(backups) != 1 {
+		t.Fatalf("expected one preserved backup, got %d", len(backups))
+	}
+	previous, err := LoadEncrypted(backups[0], []byte(testWalletPassword))
+	if err != nil {
+		t.Fatalf("previous encrypted backup cannot be opened: %v", err)
+	}
+	if len(previous.Accounts) != 1 || previous.Accounts[0].Address != first.Address {
+		t.Fatal("backup does not contain the previous wallet state")
+	}
+}
