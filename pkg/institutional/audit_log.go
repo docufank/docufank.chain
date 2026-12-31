@@ -43,23 +43,31 @@ type auditRecord struct {
 
 // AuditLog is a single-process append-only hash chain. The signing key must be
 // supplied by an institution-controlled HSM or signing service at runtime.
+type AuditSigner interface {
+	PublicKey() ed25519.PublicKey
+	SignAudit(context.Context, []byte) ([]byte, error)
+}
+
 type AuditLog struct {
 	mu         sync.Mutex
 	path       string
-	privateKey ed25519.PrivateKey
+	signer     AuditSigner
 	publicKey  ed25519.PublicKey
 	sequence   uint64
 	tailHash   string
 	poisoned   bool
 }
 
-func OpenAuditLog(path string, privateKey ed25519.PrivateKey) (*AuditLog, error) {
-	if path == "" || len(privateKey) != ed25519.PrivateKeySize {
-		return nil, errors.New("audit path and Ed25519 private key are required")
+func OpenAuditLog(path string, signer AuditSigner) (*AuditLog, error) {
+	if path == "" || signer == nil {
+		return nil, errors.New("audit path and signer are required")
 	}
-	keyCopy := append(ed25519.PrivateKey(nil), privateKey...)
-	publicKey := append(ed25519.PublicKey(nil), keyCopy.Public().(ed25519.PublicKey)...)
-	log := &AuditLog{path: path, privateKey: keyCopy, publicKey: publicKey}
+	publicKey := signer.PublicKey()
+	if len(publicKey) != ed25519.PublicKeySize {
+		return nil, errors.New("audit signer must expose an Ed25519 public key")
+	}
+	publicKey = append(ed25519.PublicKey(nil), publicKey...)
+	log := &AuditLog{path: path, signer: signer, publicKey: publicKey}
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, err
 	}
@@ -109,7 +117,13 @@ func (l *AuditLog) Append(ctx context.Context, event AuditEvent) error {
 		PreviousHash: payload.PreviousHash,
 		Event:        event,
 		Hash:         hex.EncodeToString(hash[:]),
-		Signature:    ed25519.Sign(l.privateKey, hash[:]),
+	}
+	record.Signature, err = l.signer.SignAudit(ctx, hash[:])
+	if err != nil {
+		return err
+	}
+	if len(record.Signature) != ed25519.SignatureSize || !ed25519.Verify(l.publicKey, hash[:], record.Signature) {
+		return errors.New("audit signer returned an invalid signature")
 	}
 	line, err := json.Marshal(record)
 	if err != nil {
