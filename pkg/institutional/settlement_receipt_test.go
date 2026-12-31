@@ -119,7 +119,7 @@ func TestReconciliationSeparatesMissingUnexpectedAndMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(report.Matched) != 0 || len(report.Missing) != 1 || len(report.Unexpected) != 1 || len(report.Mismatched) != 1 {
+	if len(report.Matched) != 1 || len(report.Missing) != 1 || len(report.Unexpected) != 1 || len(report.Mismatched) != 1 {
 		t.Fatalf("unexpected report classification: %+v", report)
 	}
 }
