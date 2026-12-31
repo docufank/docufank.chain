@@ -16,9 +16,9 @@ import (
 	"time"
 )
 
-type revocationStub struct{ err error }
+type revocationStub struct { revoked bool; err error }
 
-func (r revocationStub) CheckCertificate(context.Context, *x509.Certificate) error { return r.err }
+func (r revocationStub) CheckCertificate(context.Context, *x509.Certificate) (bool, error) { return r.revoked, r.err }
 
 type auditStub struct {
 	events []AuditEvent
@@ -74,8 +74,11 @@ func TestAuthenticateTLSClientFailsClosed(t *testing.T) {
 	if _, err := AuthenticateTLSClient(context.Background(), state, TLSIdentityProfile{TrustDomain:"bank.example", Now:func()time.Time{return now}}); !errors.Is(err, ErrUnauthenticated) {
 		t.Fatalf("expected missing revocation checker denial, got %v", err)
 	}
-	if _, err := AuthenticateTLSClient(context.Background(), state, TLSIdentityProfile{TrustDomain:"bank.example", Revocation:revocationStub{err:errors.New("revoked")}, Now:func()time.Time{return now}}); !errors.Is(err, ErrCertificateRevoked) {
+	if _, err := AuthenticateTLSClient(context.Background(), state, TLSIdentityProfile{TrustDomain:"bank.example", Revocation:revocationStub{revoked:true}, Now:func()time.Time{return now}}); !errors.Is(err, ErrCertificateRevoked) {
 		t.Fatalf("expected revocation denial, got %v", err)
+	}
+	if _, err := AuthenticateTLSClient(context.Background(), state, TLSIdentityProfile{TrustDomain:"bank.example", Revocation:revocationStub{err:errors.New("status source offline")}, Now:func()time.Time{return now}}); !errors.Is(err, ErrCertificateStatusUnavailable) {
+		t.Fatalf("expected unknown status fail-closed, got %v", err)
 	}
 	state.VerifiedChains = nil
 	if _, err := AuthenticateTLSClient(context.Background(), state, TLSIdentityProfile{TrustDomain:"bank.example", Revocation:revocationStub{}, Now:func()time.Time{return now}}); !errors.Is(err, ErrUnauthenticated) {
