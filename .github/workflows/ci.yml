@@ -44,3 +44,6 @@ jobs:
 
       - name: Run go vet
         run: go vet ./...
+
+      - name: Benchmark large-chain exchange index rebuild
+        run: go test ./internal/p2p_utxo -run '^ -bench '^BenchmarkExchangeIndexerRebuildLargeChain -benchtime=1x -benchmem
