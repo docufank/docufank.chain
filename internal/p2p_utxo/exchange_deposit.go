@@ -188,6 +188,11 @@ func (t *ExchangeDepositTracker) Reconcile(active []ExchangeDeposit) ([]Exchange
 
 	for id, observed := range current {
 		previous, exists := t.records[id]
+		if exists && previous.Deposit.BlockHash == observed.BlockHash &&
+			(previous.Deposit.Address != observed.Address || previous.Deposit.AccountRef != observed.AccountRef ||
+				previous.Deposit.ValueDUF != observed.ValueDUF) {
+			return nil, errors.New("active deposit identity conflicts with persisted observation")
+		}
 		if exists && previous.Deposit.BlockHash != observed.BlockHash {
 			if previous.Deposit.State != ExchangeDepositReorged {
 				reorged := previous.Deposit
