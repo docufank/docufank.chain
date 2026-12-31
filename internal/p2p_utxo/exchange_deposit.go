@@ -113,8 +113,12 @@ func isHexDigest(value string) bool {
 	return err == nil && len(decoded) == 32
 }
 
-func depositEventID(depositID, blockHash string, state ExchangeDepositState) string {
-	sum := sha256.Sum256([]byte("DOCUFANK/EXCHANGE-DEPOSIT/V1\x00" + depositID + "\x00" + blockHash + "\x00" + string(state)))
+func depositEventID(depositID, blockHash string, state ExchangeDepositState, previousEventID ...string) string {
+	previous := ""
+	if len(previousEventID) > 0 {
+		previous = previousEventID[0]
+	}
+	sum := sha256.Sum256([]byte("DOCUFANK/EXCHANGE-DEPOSIT/V1\x00" + depositID + "\x00" + blockHash + "\x00" + string(state) + "\x00" + previous))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -165,7 +169,7 @@ func (t *ExchangeDepositTracker) Reconcile(active []ExchangeDeposit) ([]Exchange
 				reorged := previous.Deposit
 				reorged.State = ExchangeDepositReorged
 				reorged.Confirmations = 0
-				reorged.EventID = depositEventID(id, reorged.BlockHash, reorged.State)
+				reorged.EventID = depositEventID(id, reorged.BlockHash, reorged.State, previous.Deposit.EventID)
 				events = append(events, reorged)
 			}
 			exists = false
