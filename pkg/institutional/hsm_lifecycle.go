@@ -49,6 +49,7 @@ var (
 type HSMBackend interface {
 	Health(context.Context) error
 	GenerateKey(context.Context, HSMGenerateRequest) (HSMGeneratedKey, error)
+	SetKeyEnabled(context.Context, string, KeyAlgorithm, bool) error
 	PublicKey(context.Context, string, KeyAlgorithm) ([]byte, error)
 	Sign(context.Context, string, KeyAlgorithm, []byte) ([]byte, error)
 }
@@ -58,6 +59,7 @@ type HSMGenerateRequest struct {
 	KeyID         string
 	Algorithm     KeyAlgorithm
 	OperationID   string
+	Enabled       bool
 }
 
 type HSMGeneratedKey struct {
@@ -244,7 +246,7 @@ func (m *KeyLifecycleManager) ProvisionKey(
 		return InstitutionalKeyRecord{}, fmt.Errorf("%w: %v", ErrHSMUnavailable, err)
 	}
 	generated, err := m.hsm.GenerateKey(ctx, HSMGenerateRequest{
-		ParticipantID: participantID, KeyID: keyID, Algorithm: algorithm, OperationID: operationID,
+		ParticipantID: participantID, KeyID: keyID, Algorithm: algorithm, OperationID: operationID, Enabled: false,
 	})
 	if err != nil {
 		return InstitutionalKeyRecord{}, fmt.Errorf("%w: generate key: %v", ErrHSMOperation, err)
@@ -252,6 +254,9 @@ func (m *KeyLifecycleManager) ProvisionKey(
 	if generated.KeyID != keyID || generated.Algorithm != algorithm ||
 		m.keys.ValidatePublicKey(algorithm, generated.PublicKey) != nil {
 		return InstitutionalKeyRecord{}, fmt.Errorf("%w: %w", ErrOrphanedHSMKey, ErrHSMKeyMismatch)
+	}
+	if err := m.hsm.SetKeyEnabled(ctx, keyID, algorithm, false); err != nil {
+		return InstitutionalKeyRecord{}, fmt.Errorf("%w: %w: enforce disabled pending key: %v", ErrOrphanedHSMKey, ErrHSMOperation, err)
 	}
 	now := m.now().UTC()
 	record := InstitutionalKeyRecord{
@@ -322,8 +327,18 @@ func (m *KeyLifecycleManager) TransitionKey(
 		DigestSHA256: hex.EncodeToString(digest[:]),
 		ApproverIDs: [2]string{approvals[0].ApproverID, approvals[1].ApproverID},
 	}
+	if target != KeyStateActive {
+		if err := m.hsm.SetKeyEnabled(ctx, keyID, current.Algorithm, false); err != nil {
+			return InstitutionalKeyRecord{}, fmt.Errorf("%w: disable key before lifecycle transition: %v", ErrHSMOperation, err)
+		}
+	}
 	if _, err := m.store.Commit(ctx, version, records, event); err != nil {
 		return InstitutionalKeyRecord{}, fmt.Errorf("commit key lifecycle transition: %w", err)
+	}
+	if target == KeyStateActive {
+		if err := m.hsm.SetKeyEnabled(ctx, keyID, current.Algorithm, true); err != nil {
+			return InstitutionalKeyRecord{}, fmt.Errorf("%w: key state committed active but HSM enable failed; manual reconciliation required: %v", ErrHSMOperation, err)
+		}
 	}
 	return cloneKeyRecord(records[index]), nil
 }
