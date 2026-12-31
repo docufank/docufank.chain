@@ -144,11 +144,20 @@ Implemented baseline in `pkg/institutional/identity.go` and `authorization.go`:
 
 ### Phase 3 — HSM and key lifecycle adapters
 
-- Vendor-neutral HSM interface plus independently maintained vendor adapters.
-- Key ceremony, provisioning, attestation, rotation, revocation, recovery and HA.
-- Certified module validation evidence where required by the participant.
+**Implemented SDK contracts** in `pkg/institutional/hsm_lifecycle.go`:
 
-**Exit gate:** vendor and institution approve key custody; no software-key fallback; independent crypto review.
+- Vendor-neutral `HSMBackend` exposes health, key generation, public-key retrieval and signing. It has no private-key export method and no software-signing fallback.
+- Provisioning creates a key inside the HSM and registers only public metadata as `Pending`; activation is a separate dual-approved operation.
+- Lifecycle states are `Pending`, `Active`, `Suspended`, `Retired`, and terminal `Revoked`, with explicit transition rules.
+- Every provisioning and state transition requires two distinct approvals bound to the participant, operation ID, key ID, algorithm and target state.
+- `KeyLifecycleStore.Commit` must atomically persist state and its tamper-evident audit event. The store's `WithActiveKey` contract must hold a read lease/transaction through signing so a concurrent revocation or suspension cannot commit while a signature is being produced.
+- Signing re-reads active state, checks HSM health, compares the HSM public key with the registered key, and verifies the returned signature before releasing it.
+- HSM failures, key mismatch, invalid signatures and unavailable storage fail closed. If HSM generation succeeds but durable registration fails, the operation reports an orphaned HSM key for manual reconciliation; it does not silently delete or export key material.
+- Tests cover approval gating, lifecycle transitions, signing, revoked-key denial, HSM outage, public-key mismatch, and orphaned provisioning.
+
+**Integration boundaries / not implemented:** there is no vendor-specific PKCS#11, CloudHSM, network-HSM, or hardware provisioning adapter; no hardware attestation or key ceremony implementation; no production durable database/audit adapter; and no HSM HA/failover certification. The in-memory store and fake HSM used in tests are test fixtures only. Production adapters must implement atomic audit/state commits and signing leases across all service instances, enforce institution-specific approver roles, validate public keys and signatures using the pinned crypto profiles, and be tested against the actual HSM model/firmware.
+
+**Exit gate:** vendor and institution approve key custody; real HSM key ceremony, dual-control, recovery, revocation and failover drills pass; independent crypto and adapter review passes; no software-key fallback.
 
 ### Phase 4 — ISO 20022 conformance
 
@@ -217,7 +226,8 @@ At minimum, the SDK and adapters must prove that:
 - [ ] Participant identity and least-privilege policy tested.
 - [ ] mTLS listener requires verified client certificates and uses reviewed trust roots.
 - [ ] Certificate revocation source, durable audit sink, and institutional dual-approval verifier are deployed and tested.
-- [ ] Key lifecycle and dual-control procedures exercised.
+- [ ] Key lifecycle and dual-control procedures exercised against the approved HSM and durable transactional store.
+- [ ] HSM public-key binding, signing leases, revocation fencing, orphan-key reconciliation, and no-fallback behavior independently tested.
 - [ ] HSM model, firmware and certificate evidence verified.
 - [ ] Crypto implementation independently reviewed and cross-tested.
 - [ ] ISO 20022 participant profile validated.
