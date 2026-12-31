@@ -91,7 +91,7 @@ func TestAuthenticateTLSClientRequiresVerifiedCertificateAndRevocationCheck(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if identity.ParticipantID != "bank-01" || identity.ServiceID != "payments" || len(identity.CertificateSHA256) != 64 {
+	if identity.participantID != "bank-01" || identity.serviceID != "payments" || len(identity.certificateSHA256) != 64 {
 		t.Fatalf("unexpected identity: %+v", identity)
 	}
 }
@@ -158,9 +158,10 @@ func TestAuthorizerUsesExactLeastPrivilegeGrant(t *testing.T) {
 	}
 	fingerprint := sha256.Sum256([]byte("certificate"))
 	identity := ServiceIdentity{
-		ParticipantID:     "bank-01",
-		ServiceID:         "payments",
-		CertificateSHA256: hex.EncodeToString(fingerprint[:]),
+		participantID:     "bank-01",
+		serviceID:         "payments",
+		certificateSHA256: hex.EncodeToString(fingerprint[:]),
+		notAfter:          time.Now().Add(time.Hour),
 	}
 	if err := auth.Authorize(context.Background(), identity, RailBIFAST, ActionPaymentSubmit, "request-01"); err != nil {
 		t.Fatal(err)
@@ -185,9 +186,10 @@ func TestAuthorizerFailsClosedWhenAuditUnavailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	identity := ServiceIdentity{
-		ParticipantID:     "bank-01",
-		ServiceID:         "payments",
-		CertificateSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		participantID:     "bank-01",
+		serviceID:         "payments",
+		certificateSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		notAfter:          time.Now().Add(time.Hour),
 	}
 	if err := auth.Authorize(context.Background(), identity, RailBIFAST, ActionPaymentSubmit, "request-01"); !errors.Is(err, ErrAuditUnavailable) {
 		t.Fatalf("expected audit fail-closed error, got %v", err)
