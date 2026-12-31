@@ -211,8 +211,12 @@ func (l *ExchangeDepositLedger) Apply(event ExchangeDeposit) (bool, error) {
 
 	switch event.State {
 	case ExchangeDepositPending:
-		if exists && previous.State == ExchangeDepositConfirmed && previous.BlockHash != event.BlockHash {
-			return false, errors.New("confirmed deposit must be reorged before a different block can be observed")
+		if exists && previous.State != ExchangeDepositReorged && previous.BlockHash != event.BlockHash {
+			return false, errors.New("deposit must be reorged before a different block can be observed")
+		}
+		if exists && previous.State != ExchangeDepositReorged &&
+			(previous.AccountRef != event.AccountRef || previous.ValueDUF != event.ValueDUF) {
+			return false, errors.New("deposit account or amount changed")
 		}
 		if exists && previous.BlockHash == event.BlockHash && previous.State == ExchangeDepositConfirmed {
 			return false, errors.New("confirmed deposit cannot transition backwards to pending")
