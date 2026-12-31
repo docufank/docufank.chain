@@ -26,6 +26,7 @@ var (
 	ErrAuditLogPoisoned  = errors.New("audit log writer is poisoned after an I/O failure")
 	ErrAuditEventInvalid = errors.New("invalid audit event")
 	ErrAuditLogCapacity  = errors.New("audit log reached its configured file size limit")
+	ErrAuditCheckpointInvalid = errors.New("audit checkpoint is invalid or does not match the log")
 )
 
 type auditRecordPayload struct {
@@ -40,6 +41,21 @@ type auditRecord struct {
 	Event        AuditEvent `json:"event"`
 	Hash         string     `json:"hash_sha256"`
 	Signature    []byte     `json:"signature"`
+}
+
+type AuditCheckpoint struct {
+	Version   int       `json:"version"`
+	Sequence  uint64    `json:"sequence"`
+	TailHash  string    `json:"tail_hash_sha256"`
+	CreatedAt time.Time `json:"created_at"`
+	Signature []byte    `json:"signature"`
+}
+
+type auditCheckpointPayload struct {
+	Version   int       `json:"version"`
+	Sequence  uint64    `json:"sequence"`
+	TailHash  string    `json:"tail_hash_sha256"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // AuditLog is a single-process append-only hash chain. The signing key must be
@@ -175,6 +191,97 @@ func (l *AuditLog) Append(ctx context.Context, event AuditEvent) error {
 	return nil
 }
 
+func (l *AuditLog) CreateCheckpoint(ctx context.Context) (AuditCheckpoint, error) {
+	if l == nil || ctx == nil {
+		return AuditCheckpoint{}, errors.New("audit log and context are required")
+	}
+	if err := ctx.Err(); err != nil {
+		return AuditCheckpoint{}, err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.poisoned {
+		return AuditCheckpoint{}, ErrAuditLogPoisoned
+	}
+	if l.sequence == 0 || l.tailHash == "" {
+		return AuditCheckpoint{}, ErrAuditCheckpointInvalid
+	}
+	payload := auditCheckpointPayload{
+		Version: 1,
+		Sequence: l.sequence,
+		TailHash: l.tailHash,
+		CreatedAt: time.Now().UTC(),
+	}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return AuditCheckpoint{}, err
+	}
+	message := append([]byte("DOCUFANK/INSTITUTIONAL/AUDIT-CHECKPOINT/V1\\x00"), encoded...)
+	signature, err := l.signer.SignAudit(ctx, message)
+	if err != nil {
+		return AuditCheckpoint{}, err
+	}
+	if len(signature) != ed25519.SignatureSize || !ed25519.Verify(l.publicKey, message, signature) {
+		return AuditCheckpoint{}, ErrAuditCheckpointInvalid
+	}
+	return AuditCheckpoint{
+		Version: payload.Version,
+		Sequence: payload.Sequence,
+		TailHash: payload.TailHash,
+		CreatedAt: payload.CreatedAt,
+		Signature: signature,
+	}, nil
+}
+
+func VerifyAuditCheckpoint(checkpoint AuditCheckpoint, publicKey ed25519.PublicKey) error {
+	if checkpoint.Version != 1 || checkpoint.Sequence == 0 ||
+		len(checkpoint.TailHash) != 64 || len(checkpoint.Signature) != ed25519.SignatureSize ||
+		checkpoint.CreatedAt.IsZero() || len(publicKey) != ed25519.PublicKeySize {
+		return ErrAuditCheckpointInvalid
+	}
+	if _, err := hex.DecodeString(checkpoint.TailHash); err != nil {
+		return ErrAuditCheckpointInvalid
+	}
+	payload := auditCheckpointPayload{
+		Version: checkpoint.Version,
+		Sequence: checkpoint.Sequence,
+		TailHash: checkpoint.TailHash,
+		CreatedAt: checkpoint.CreatedAt,
+	}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return ErrAuditCheckpointInvalid
+	}
+	message := append([]byte("DOCUFANK/INSTITUTIONAL/AUDIT-CHECKPOINT/V1\\x00"), encoded...)
+	if !ed25519.Verify(publicKey, message, checkpoint.Signature) {
+		return ErrAuditCheckpointInvalid
+	}
+	return nil
+}
+
+func VerifyAuditLogWithCheckpoint(path string, publicKey ed25519.PublicKey, checkpoint AuditCheckpoint) (uint64, string, error) {
+	if err := VerifyAuditCheckpoint(checkpoint, publicKey); err != nil {
+		return 0, "", err
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return 0, "", err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return 0, "", err
+	}
+	if info.Size() < 0 || info.Size() > maxAuditFileBytes {
+		return 0, "", ErrAuditLogCorrupt
+	}
+	data, err := io.ReadAll(io.LimitReader(file, maxAuditFileBytes+1))
+	if err != nil {
+		return 0, "", err
+	}
+	return verifyAuditBytesWithCheckpoint(data, publicKey, checkpoint.Sequence, checkpoint.TailHash)
+}
+
 func (l *AuditLog) PublicKey() ed25519.PublicKey {
 	if l == nil {
 		return nil
@@ -222,6 +329,10 @@ func verifyAuditFile(path string, publicKey ed25519.PublicKey) (uint64, string, 
 }
 
 func verifyAuditBytes(data []byte, publicKey ed25519.PublicKey) (uint64, string, error) {
+	return verifyAuditBytesWithCheckpoint(data, publicKey, 0, "")
+}
+
+func verifyAuditBytesWithCheckpoint(data []byte, publicKey ed25519.PublicKey, checkpointSequence uint64, checkpointHash string) (uint64, string, error) {
 	if len(data) > maxAuditFileBytes {
 		return 0, "", ErrAuditLogCorrupt
 	}
@@ -256,7 +367,13 @@ func verifyAuditBytes(data []byte, publicKey ed25519.PublicKey) (uint64, string,
 			!ed25519.Verify(publicKey, hash[:], record.Signature) {
 			return 0, "", ErrAuditLogCorrupt
 		}
+		if checkpointSequence == record.Sequence && checkpointHash != record.Hash {
+			return 0, "", ErrAuditCheckpointInvalid
+		}
 		sequence, previousHash = record.Sequence, record.Hash
+	}
+	if checkpointSequence > sequence {
+		return 0, "", ErrAuditCheckpointInvalid
 	}
 	if err := scanner.Err(); err != nil {
 		return 0, "", fmt.Errorf("%w: %v", ErrAuditLogCorrupt, err)
