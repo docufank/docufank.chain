@@ -106,3 +106,32 @@ func TestParsePacs002RejectsDTDAndMultipleTransactions(t *testing.T) {
 	if _,err:=ParsePacs00200110(context.Background(),data,&isoTestValidator{}); !errors.Is(err,ErrISO20022) { t.Fatalf("DTD must be rejected, got %v",err) }
 	if _,err:=ParsePacs00200110(context.Background(),[]byte(strings.Repeat("x", (1<<20)+1)),&isoTestValidator{}); !errors.Is(err,ErrISO20022) { t.Fatalf("oversized message must be rejected, got %v",err) }
 }
+
+func TestBuildPacs004RequiresOriginalReferencesAndSchemaValidation(t *testing.T) {
+	profile := validISOTestProfile()
+	profile.MessageDefinitionID = ISO20022Pacs00400109
+	header := validISOTestHeader()
+	header.DefinitionID = ISO20022Pacs00400109
+	header.MessageID = "RETURN-MESSAGE-01"
+	validator := &isoTestValidator{}
+	returnInstruction := ISO20022Return{
+		OriginalMessageID:"ORIGINAL-MSG-01",
+		OriginalMessageDefinitionID:ISO20022Pacs00800108,
+		OriginalInstructionID:"PAYMENT-0001",
+		OriginalEndToEndID:"PAYMENT-0001",
+		OriginalTransactionID:"PAYMENT-0001",
+		ReturnID:"RETURN-0001", AmountMinor:1234567,
+		Currency:"IDR", ReasonCode:"AC04",
+	}
+	message,err:=BuildPacs00400109(context.Background(),returnInstruction,profile,header,validator)
+	if err!=nil { t.Fatal(err) }
+	if !strings.Contains(string(message.Document), "<RtrId>RETURN-0001</RtrId>") ||
+		!strings.Contains(string(message.Document), "<OrgnlMsgId>ORIGINAL-MSG-01</OrgnlMsgId>") {
+		t.Fatalf("return document missing original transaction references: %s",message.Document)
+	}
+	if len(validator.calls)!=2 || validator.calls[1]!=ISO20022Pacs00400109 { t.Fatalf("pacs.004 XSD was not invoked: %v",validator.calls) }
+	returnInstruction.OriginalMessageID=""
+	if _,err:=BuildPacs00400109(context.Background(),returnInstruction,profile,header,&isoTestValidator{}); !errors.Is(err,ErrISO20022) {
+		t.Fatalf("return without original message reference must fail, got %v",err)
+	}
+}
