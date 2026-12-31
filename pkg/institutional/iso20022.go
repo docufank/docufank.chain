@@ -277,7 +277,7 @@ func BuildPacs00800108(ctx context.Context, request PaymentRequest, profile ISO2
 	if err := validateISOHeader(header, ISO20022Pacs00800108); err != nil {
 		return ISO20022Message{}, err
 	}
-	if header.BusinessID != request.IdempotencyKey || header.FromBIC == header.ToBIC {
+	if header.BusinessID != request.IdempotencyKey || header.FromBIC == header.ToBIC || header.BusinessSvc != profile.BusinessService {
 		return ISO20022Message{}, fmt.Errorf("%w: BAH identity does not match payment instruction", ErrISO20022)
 	}
 	debtor, err := resolver.ResolveISO20022Party(ctx, request.DebtorToken)
@@ -394,7 +394,9 @@ func ParsePacs00200110(ctx context.Context, data []byte, validator ISO20022Schem
 		case xml.Directive, xml.StartElement, xml.EndElement:
 			return ISO20022Status{}, ErrISO20022
 		case xml.CharData:
-			// Only whitespace is permitted after the document element.
+			if strings.TrimSpace(string(token.(xml.CharData))) != "" {
+				return ISO20022Status{}, ErrISO20022
+			}
 		}
 	}
 	if doc.XMLName.Space != isoPacs002Namespace || len(doc.StatusReport.Transactions) != 1 {
@@ -447,7 +449,7 @@ type isoPacs004Transaction struct {
 	} `xml:"OrgnlTx"`
 	Amount isoAmount `xml:"RtrdIntrBkSttlmAmt"`
 	Reason struct {
-		Code string `xml:"RtrRsnInf>Rsn>Cd"`
+		Code string `xml:"Rsn>Cd"`
 	} `xml:"RtrRsnInf"`
 }
 
@@ -476,6 +478,9 @@ func BuildPacs00400109(ctx context.Context, paymentReturn ISO20022Return, profil
 	}
 	if err := validateISOHeader(header, ISO20022Pacs00400109); err != nil {
 		return ISO20022Message{}, err
+	}
+	if header.BusinessSvc != profile.BusinessService {
+		return ISO20022Message{}, fmt.Errorf("%w: BAH business service does not match participant profile", ErrISO20022)
 	}
 	if !validToken(paymentReturn.OriginalMessageID, 35) ||
 		!validToken(paymentReturn.OriginalMessageDefinitionID, 35) ||
