@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"time"
 )
 
 var (
@@ -141,6 +140,20 @@ func (s *SQLKeyLifecycleStore) Load(ctx context.Context) (uint64, []Institutiona
 		return 0, nil, err
 	}
 	return uint64(version), cloneKeyRecords(records), nil
+}
+
+type keyAuditRecordPayload struct {
+	Sequence     uint64        `json:"sequence"`
+	PreviousHash string        `json:"previous_hash"`
+	Event        KeyAuditEvent `json:"event"`
+}
+
+func hashKeyAuditPayload(payload keyAuditRecordPayload) ([32]byte, error) {
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return [32]byte{}, err
+	}
+	return sha256.Sum256(append([]byte("DOCUFANK/INSTITUTIONAL/KEY-AUDIT/V1\\x00"), encoded...)), nil
 }
 
 func validateKeyAuditEvent(event KeyAuditEvent) error {
