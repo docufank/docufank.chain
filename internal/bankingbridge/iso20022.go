@@ -39,10 +39,10 @@ type isoSettlementInfo struct {
 }
 
 type isoGroupHeader struct {
-	MessageID              string            `xml:"MsgId"`
-	CreationDateTime        string            `xml:"CreDtTm"`
-	NumberOfTransactions    string            `xml:"NbOfTxs"`
-	SettlementInformation   isoSettlementInfo `xml:"SttlmInf"`
+	MessageID             string            `xml:"MsgId"`
+	CreationDateTime      string            `xml:"CreDtTm"`
+	NumberOfTransactions  string            `xml:"NbOfTxs"`
+	SettlementInformation isoSettlementInfo `xml:"SttlmInf"`
 }
 
 type isoPaymentID struct {
@@ -94,9 +94,9 @@ type isoCreditTransferMessage struct {
 }
 
 type isoDocument struct {
-	XMLName xml.Name                  `xml:"Document"`
-	XMLNS   string                    `xml:"xmlns,attr"`
-	Message isoCreditTransferMessage  `xml:"FIToFICstmrCdtTrf"`
+	XMLName xml.Name                 `xml:"Document"`
+	XMLNS   string                   `xml:"xmlns,attr"`
+	Message isoCreditTransferMessage `xml:"FIToFICstmrCdtTrf"`
 }
 
 func validateBICFI(value string) bool {
@@ -171,25 +171,25 @@ func BuildPacs00800108(ctx context.Context, instruction Instruction, profile ISO
 		XMLNS: "urn:iso:std:iso:20022:tech:xsd:pacs.008.001.08",
 		Message: isoCreditTransferMessage{
 			GroupHeader: isoGroupHeader{
-				MessageID: instruction.IdempotencyKey,
-				CreationDateTime: createdAt.UTC().Format(time.RFC3339),
-				NumberOfTransactions: "1",
+				MessageID:             instruction.IdempotencyKey,
+				CreationDateTime:      createdAt.UTC().Format(time.RFC3339),
+				NumberOfTransactions:  "1",
 				SettlementInformation: isoSettlementInfo{Method: profile.SettlementMethod},
 			},
 			CreditTransfers: []isoCreditTransfer{{
 				PaymentID: isoPaymentID{
 					InstructionID: instruction.IdempotencyKey,
-					EndToEndID: instruction.IdempotencyKey,
+					EndToEndID:    instruction.IdempotencyKey,
 					TransactionID: instruction.IdempotencyKey,
 				},
 				InterbankSettlementAmount: isoAmount{Currency: "IDR", Value: strconv.FormatInt(instruction.AmountMinor, 10)},
 				InterbankSettlementDate: createdAt.UTC().Format("2006-01-02"),
 				ChargeBearer: profile.ChargeBearer,
-				Debtor: isoParty{Name: debtor.Name},
-				DebtorAccount: isoAccount{ID: isoAccountID{Other: isoOtherID{ID: debtor.AccountID}}},
-				DebtorAgent: isoAgent{FinancialInstitution: isoAgentID{BICFI: debtor.AgentBICFI}},
-				CreditorAgent: isoAgent{FinancialInstitution: isoAgentID{BICFI: creditor.AgentBICFI}},
-				Creditor: isoParty{Name: creditor.Name},
+				Debtor:          isoParty{Name: debtor.Name},
+				DebtorAccount:   isoAccount{ID: isoAccountID{Other: isoOtherID{ID: debtor.AccountID}}},
+				DebtorAgent:    isoAgent{FinancialInstitution: isoAgentID{BICFI: debtor.AgentBICFI}},
+				CreditorAgent:  isoAgent{FinancialInstitution: isoAgentID{BICFI: creditor.AgentBICFI}},
+				Creditor:       isoParty{Name: creditor.Name},
 				CreditorAccount: isoAccount{ID: isoAccountID{Other: isoOtherID{ID: creditor.AccountID}}},
 			}},
 		},
