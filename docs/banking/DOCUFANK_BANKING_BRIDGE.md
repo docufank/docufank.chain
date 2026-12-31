@@ -93,7 +93,7 @@ A blockchain transaction must not be used to infer that funds have been debited 
 Implemented in this branch:
 - Fail-closed configuration model; default disabled.
 - Sandbox mode cannot enable live submission.
-- Production config validation requires participant approval reference, HSM, dual control, and mTLS declarations.
+- Production mode remains hard-locked; configuration declarations are not evidence of participant certification or regulatory approval.
 - Typed BI-FAST/BI-RTGS instruction envelope, IDR integer amount, opaque party tokens, expiry, and payload commitment.
 - Domain-separated payment digest.
 - Separate Schnorr/BLS signer and verifier interfaces; dual-attestation orchestration.
@@ -104,3 +104,8 @@ Not implemented:
 - ISO 20022 mapping against participant-certified schemas.
 - Real Schnorr/BLS cryptographic implementation or pairing aggregation.
 - HSM vendor integration, participant onboarding, BI approval/certification, production deployment, settlement, or custody.
+
+
+## Public institutional SDK
+
+The bank-agnostic, sandbox-only Go SDK and its security baseline are documented in [INSTITUTIONAL_SDK_SECURITY_STANDARD.md](./INSTITUTIONAL_SDK_SECURITY_STANDARD.md). The public package is `pkg/institutional`; it deliberately has no production transport.
