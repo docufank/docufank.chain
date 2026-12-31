@@ -51,22 +51,22 @@ type HSMCeremonyApproval struct {
 }
 
 type HSMKeyCeremony struct {
-	ID              string
-	ParticipantID   string
-	Kind            HSMCeremonyKind
-	KeyID           string
-	PreviousKeyID   string
-	Algorithm       KeyAlgorithm
-	InitiatorID     string
-	IncidentID      string
-	ReasonCode      string
-	DigestHex       string
-	PolicyVersion   uint64
-	RequiredRoles   []string
-	CreatedAt       time.Time
-	ExpiresAt       time.Time
-	State           HSMCeremonyState
-	Approvals       []HSMCeremonyApproval
+	ID            string
+	ParticipantID string
+	Kind          HSMCeremonyKind
+	KeyID         string
+	PreviousKeyID string
+	Algorithm     KeyAlgorithm
+	InitiatorID   string
+	IncidentID    string
+	ReasonCode    string
+	DigestHex     string
+	PolicyVersion uint64
+	RequiredRoles []string
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+	State         HSMCeremonyState
+	Approvals     []HSMCeremonyApproval
 }
 
 type HSMCeremonyAuditEvent struct {
@@ -301,7 +301,7 @@ func (c *HSMCeremonyCoordinator) Execute(ctx context.Context, ceremonyID string)
 // MemoryHSMCeremonyStore is a single-process reference implementation for tests.
 // Production deployments must use a transactional shared store.
 type MemoryHSMCeremonyStore struct {
-	mu        sync.Mutex
+	mu         sync.Mutex
 	ceremonies map[string]HSMKeyCeremony
 }
 
@@ -310,30 +310,42 @@ func NewMemoryHSMCeremonyStore() *MemoryHSMCeremonyStore {
 }
 
 func (s *MemoryHSMCeremonyStore) Create(ctx context.Context, ceremony HSMKeyCeremony) error {
-	if err := ctx.Err(); err != nil { return err }
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, exists := s.ceremonies[ceremony.ID]; exists { return ErrHSMCeremonyReplay }
+	if _, exists := s.ceremonies[ceremony.ID]; exists {
+		return ErrHSMCeremonyReplay
+	}
 	s.ceremonies[ceremony.ID] = cloneHSMCeremony(ceremony)
 	return nil
 }
 
 func (s *MemoryHSMCeremonyStore) Load(ctx context.Context, id string) (HSMKeyCeremony, error) {
-	if err := ctx.Err(); err != nil { return HSMKeyCeremony{}, err }
+	if err := ctx.Err(); err != nil {
+		return HSMKeyCeremony{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ceremony, ok := s.ceremonies[id]
-	if !ok { return HSMKeyCeremony{}, ErrKeyNotFound }
+	if !ok {
+		return HSMKeyCeremony{}, ErrKeyNotFound
+	}
 	return cloneHSMCeremony(ceremony), nil
 }
 
 func (s *MemoryHSMCeremonyStore) AddApproval(ctx context.Context, id string, approval HSMCeremonyApproval, now time.Time) (HSMKeyCeremony, error) {
-	if err := ctx.Err(); err != nil { return HSMKeyCeremony{}, err }
+	if err := ctx.Err(); err != nil {
+		return HSMKeyCeremony{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ceremony, ok := s.ceremonies[id]
 	if !ok { return HSMKeyCeremony{}, ErrKeyNotFound }
-	if ceremony.State != HSMCeremonyDraft || !ceremony.ExpiresAt.After(now) { return HSMKeyCeremony{}, ErrHSMCeremonyState }
+	if ceremony.State != HSMCeremonyDraft || !ceremony.ExpiresAt.After(now) {
+		return HSMKeyCeremony{}, ErrHSMCeremonyState
+	}
 	for _, existing := range ceremony.Approvals {
 		if existing.ApproverID == approval.ApproverID || existing.Role == approval.Role {
 			return HSMKeyCeremony{}, ErrHSMCeremonyReplay
@@ -345,12 +357,18 @@ func (s *MemoryHSMCeremonyStore) AddApproval(ctx context.Context, id string, app
 }
 
 func (s *MemoryHSMCeremonyStore) SetState(ctx context.Context, id string, expected, next HSMCeremonyState) error {
-	if err := ctx.Err(); err != nil { return err }
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ceremony, ok := s.ceremonies[id]
-	if !ok { return ErrKeyNotFound }
-	if ceremony.State != expected { return ErrHSMCeremonyState }
+	if !ok {
+		return ErrKeyNotFound
+	}
+	if ceremony.State != expected {
+		return ErrHSMCeremonyState
+	}
 	ceremony.State = next
 	s.ceremonies[id] = cloneHSMCeremony(ceremony)
 	return nil
