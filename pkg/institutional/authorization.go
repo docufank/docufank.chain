@@ -94,8 +94,8 @@ func (a *Authorizer) Authorize(ctx context.Context, identity ServiceIdentity, ra
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if !validToken(identity.ParticipantID, 64) || !validToken(identity.ServiceID, 64) ||
-		len(identity.CertificateSHA256) != 64 || !validToken(requestID, 128) ||
+	if !validToken(identity.participantID, 64) || !validToken(identity.serviceID, 64) ||
+		!validFingerprint(identity.certificateSHA256) || !identity.notAfter.After(a.now()) || !validToken(requestID, 128) ||
 		(rail != RailBIFAST && rail != RailBIRTGS && rail != RailOther) || !validAction(action) {
 		return a.recordAndDeny(ctx, identity, rail, action, requestID, "invalid_identity_or_scope")
 	}
@@ -115,6 +115,14 @@ func (a *Authorizer) Authorize(ctx context.Context, identity ServiceIdentity, ra
 		return fmt.Errorf("%w: %v", ErrAuditUnavailable, err)
 	}
 	return nil
+}
+
+func validFingerprint(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	_, err := hex.DecodeString(value)
+	return err == nil
 }
 
 func safeAuditEvent(at time.Time, identity ServiceIdentity, rail Rail, action Action, requestID string, allowed bool, reason string) AuditEvent {
