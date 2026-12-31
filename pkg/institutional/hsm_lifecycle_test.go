@@ -196,6 +196,11 @@ func TestHSMKeyLifecycleProvisionActivateSignAndRevoke(t *testing.T) {
 	if len(store.events) != 3 {
 		t.Fatalf("expected three atomic audit events, got %d", len(store.events))
 	}
+	for _, event := range store.events {
+		if event.ApproverIDs[0] != "operator-a" || event.ApproverIDs[1] != "operator-b" || event.DigestSHA256 == "" {
+			t.Fatalf("audit event is missing dual-approval evidence: %+v", event)
+		}
+	}
 }
 
 func TestHSMKeyLifecycleRequiresDualApprovalAndRejectsInvalidTransitions(t *testing.T) {
