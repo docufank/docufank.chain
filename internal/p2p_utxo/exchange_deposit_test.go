@@ -154,3 +154,24 @@ func TestExchangeDepositTrackerDoesNotUnconfirmStillActiveOutput(t *testing.T) {
 		t.Fatalf("still-active confirmed output must not revert to pending: events=%+v err=%v", events, err)
 	}
 }
+
+func TestExchangeDepositTrackerRejectsChangedAccountMapping(t *testing.T) {
+	tracker, err := NewExchangeDepositTracker(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deposit := ExchangeDeposit{
+		ID: "1111111111111111111111111111111111111111111111111111111111111111:0",
+		TxID: "1111111111111111111111111111111111111111111111111111111111111111",
+		OutputIndex: 0, Address: utxoblock.GenesisWalletAddress, AccountRef: "acct-original",
+		ValueDUF: 1000, BlockHash: "2222222222222222222222222222222222222222222222222222222222222222",
+		BlockHeight: 1, Confirmations: 1,
+	}
+	if _, err := tracker.Reconcile([]ExchangeDeposit{deposit}); err != nil {
+		t.Fatal(err)
+	}
+	deposit.AccountRef = "acct-substituted"
+	if _, err := tracker.Reconcile([]ExchangeDeposit{deposit}); err == nil {
+		t.Fatal("same output must not be reassigned to another account reference")
+	}
+}
