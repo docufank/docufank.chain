@@ -89,7 +89,7 @@ func pkcs11ObjectLabel(keyID string, algorithm KeyAlgorithm) string {
 	return "df-" + hex.EncodeToString(digest[:])
 }
 
-func (b *PKCS11HSMBackend) withSession(ctx context.Context, fn func(context.Context, PKCS11Session) error) error {
+func (b *PKCS11HSMBackend) withSession(ctx context.Context, fn func(context.Context, PKCS11Session) error) (result error) {
 	if b == nil || b.factory == nil || ctx == nil || fn == nil {
 		return ErrPKCS11SessionUnavailable
 	}
@@ -104,10 +104,14 @@ func (b *PKCS11HSMBackend) withSession(ctx context.Context, fn func(context.Cont
 	opCtx, cancel := context.WithTimeout(ctx, b.timeout)
 	defer cancel()
 	session, err := b.factory.OpenSession(opCtx)
-	if err != nil {
+	if err != nil || session == nil {
 		return ErrPKCS11SessionUnavailable
 	}
-	defer session.Close()
+	defer func() {
+		if closeErr := session.Close(); closeErr != nil && result == nil {
+			result = ErrPKCS11SessionUnavailable
+		}
+	}()
 	if err := opCtx.Err(); err != nil {
 		return err
 	}
