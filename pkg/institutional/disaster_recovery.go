@@ -2,6 +2,7 @@ package institutional
 
 import (
 	"bytes"
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/ed25519"
@@ -45,17 +46,26 @@ type auditBackupEnvelope struct {
 // CreateEncryptedAuditBackup verifies the source chain, encrypts it with a
 // caller-supplied 256-bit key, signs the backup manifest, and writes a
 // mode-0600 file without overwriting an existing backup.
-func CreateEncryptedAuditBackup(sourcePath, backupPath string, signingKey ed25519.PrivateKey, encryptionKey []byte) error {
-	if sourcePath == "" || backupPath == "" || sourcePath == backupPath ||
-		len(signingKey) != ed25519.PrivateKeySize || len(encryptionKey) != 32 {
+func CreateEncryptedAuditBackup(ctx context.Context, sourcePath, backupPath string, signer AuditSigner, encryptionKey []byte) error {
+	if ctx == nil || sourcePath == "" || backupPath == "" || sourcePath == backupPath ||
+		signer == nil || len(encryptionKey) != 32 {
 		return ErrAuditBackupInvalid
 	}
-	publicKey := signingKey.Public().(ed25519.PublicKey)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	publicKey := signer.PublicKey()
+	if len(publicKey) != ed25519.PublicKeySize {
+		return ErrAuditBackupInvalid
+	}
 	if _, _, err := verifyAuditFile(sourcePath, publicKey); err != nil {
 		return err
 	}
 	plain, err := readBoundedFile(sourcePath, maxAuditFileBytes)
 	if err != nil {
+		return err
+	}
+	if _, _, err := verifyAuditBytes(plain, publicKey); err != nil {
 		return err
 	}
 	block, err := aes.NewCipher(encryptionKey)
@@ -88,8 +98,19 @@ func CreateEncryptedAuditBackup(sourcePath, backupPath string, signingKey ed2551
 		Nonce:            nonce,
 		Ciphertext:       ciphertext,
 		CiphertextSHA256: payload.CiphertextSHA256,
-		Signature: ed25519.Sign(signingKey, append([]byte("DOCUFANK/INSTITUTIONAL/AUDIT-BACKUP/SIGNATURE/V1\x00"), signed...)),
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	signature, err := signer.SignAudit(ctx, append([]byte("DOCUFANK/INSTITUTIONAL/AUDIT-BACKUP/SIGNATURE/V1\x00"), signed...))
+	if err != nil {
+		return err
+	}
+	if len(signature) != ed25519.SignatureSize || !ed25519.Verify(publicKey,
+		append([]byte("DOCUFANK/INSTITUTIONAL/AUDIT-BACKUP/SIGNATURE/V1\x00"), signed...), signature) {
+		return ErrAuditBackupInvalid
+	}
+	envelope.Signature = signature
 	encoded, err := json.Marshal(envelope)
 	if err != nil {
 		return err
@@ -192,7 +213,14 @@ func readBoundedFile(path string, limit int64) ([]byte, error) {
 	if info.Size() < 0 || info.Size() > limit {
 		return nil, ErrAuditBackupInvalid
 	}
-	return io.ReadAll(io.LimitReader(file, limit+1))
+	data, err := io.ReadAll(io.LimitReader(file, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, ErrAuditBackupInvalid
+	}
+	return data, nil
 }
 
 func writeNoReplace(path string, data []byte) error {
