@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	ErrReceiptInvalid  = errors.New("invalid settlement receipt")
+	ErrReceiptInvalid   = errors.New("invalid settlement receipt")
 	ErrReceiptUntrusted = errors.New("settlement receipt signing key is not trusted")
 	ErrReceiptSignature = errors.New("settlement receipt signature verification failed")
 )
