@@ -95,8 +95,11 @@ func (i Instruction) Validate() error {
 	if i.Version != 1 || (i.Rail != RailBIFAST && i.Rail != RailBIRTGS) {
 		return errors.New("unsupported instruction version or payment rail")
 	}
-	if i.IdempotencyKey == "" || i.ParticipantID == "" || i.DebtorToken == "" || i.CreditorToken == "" {
-		return errors.New("idempotency, participant, and tokenized party references are required")
+	if i.IdempotencyKey == "" || len(i.IdempotencyKey) > 35 ||
+		i.ParticipantID == "" || len(i.ParticipantID) > 64 ||
+		i.DebtorToken == "" || len(i.DebtorToken) > 128 ||
+		i.CreditorToken == "" || len(i.CreditorToken) > 128 {
+		return errors.New("idempotency (max 35), participant (max 64), and party tokens (max 128) are required")
 	}
 	if i.AmountMinor <= 0 || i.Currency != "IDR" || i.ExpiresAtUnix <= 0 {
 		return errors.New("amount, IDR currency, and expiry must be valid")
