@@ -1,0 +1,218 @@
+# DOCUFANK Institutional Integration SDK — Security Baseline
+
+**Status:** implementation baseline / sandbox only  
+**Branch:** `feat/institutional-integration-sdk`  
+**Scope:** bank-agnostic and rail-agnostic integration contracts, security controls, assurance gates, and release sequencing.
+
+> This is an engineering baseline, not a claim of ISO certification, regulatory approval, penetration-test completion, or production readiness. The public Go SDK in this release intentionally exposes sandbox submission only. No production payment connector is shipped.
+
+## 1. Design objective
+
+DOCUFANK provides a neutral integration layer for banks, payment institutions, fintechs, custodians, and other regulated entities. It must not require a single bank, HSM vendor, jurisdiction, or payment rail.
+
+The integration SDK is an adapter boundary. It does not change DOCUFANK V2 consensus, genesis, monetary policy, UTXO rules, or founder wallet. Payment instructions and institutional customer data remain outside the chain unless a future, separately reviewed protocol explicitly defines a privacy-preserving commitment.
+
+## 2. Standards and control references
+
+Use these as control-design references and verify their current revisions at each release. A reference is not evidence of conformance.
+
+| Area | Reference baseline | Application |
+|---|---|---|
+| Enterprise cybersecurity governance | NIST Cybersecurity Framework 2.0 | Govern, Identify, Protect, Detect, Respond, Recover outcomes |
+| Security and privacy controls | NIST SP 800-53 Rev. 5, Release 5.2.0 | Access control, audit, configuration, incident response, contingency, supply chain |
+| Key management | NIST SP 800-57 Part 1 Rev. 5 | Key lifecycle, protection, rotation, compromise and recovery |
+| Zero trust | NIST SP 800-207 | No implicit trust based on network location; authenticate and authorize each access |
+| ISMS | ISO/IEC 27001:2022 and applicable amendments | Risk management, asset ownership, policies, audit and continual improvement |
+| Cryptographic modules | FIPS 140-3 / ISO/IEC 19790 validation where required by the institution | Select and verify certified HSM/cryptographic modules; do not infer certification from a vendor claim |
+| Application security | OWASP ASVS (pin a reviewed version in each implementation release) | Authentication, authorization, validation, cryptography, logging, API and error handling |
+| Payment message interoperability | ISO 20022 plus participant usage guidelines | Validate message schema and participant-specific business rules |
+| Business continuity | ISO 22301 and institution-specific resilience requirements | Recovery objectives, exercises, continuity and crisis communication |
+
+Official references:
+- NIST CSF: https://www.nist.gov/cyberframework
+- NIST SP 800-53 Rev. 5: https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/Final
+- NIST SP 800-57 Part 1 Rev. 5: https://csrc.nist.gov/pubs/sp/800/57/pt1/r5/final
+- NIST SP 800-207: https://csrc.nist.gov/pubs/sp/800/207/final
+- ISO/IEC 27001:2022: https://www.iso.org/standard/27001
+- NIST FIPS 140-3 CMVP: https://csrc.nist.gov/Projects/cryptographic-module-validation-program/fips-140-3-standards
+- OWASP ASVS: https://owasp.org/www-project-application-security-verification-standard/
+- ISO 20022: https://www.iso20022.org/
+
+## 3. Security architecture requirements
+
+### 3.1 Identity, access and trust
+
+- Require mutually authenticated service identity for institution-to-connector links when the participant profile supports it.
+- Use short-lived credentials, audience restriction, explicit issuer validation, rotation, and revocation.
+- Enforce least privilege, per-rail scopes, per-participant scopes, and per-operation authorization.
+- Separate human operator, service identity, signing identity, and reconciliation identity.
+- Require strong MFA and two-person approval for sensitive operator actions.
+- Deny by default. No wildcard participant, key, rail, or administrative permissions.
+- Treat network location, IP allowlists, and private networks as defense-in-depth, never as identity.
+
+### 3.2 Payment integrity and replay resistance
+
+- Use a versioned canonical encoding and domain-separated digest.
+- Bind the digest to rail, participant, amount, currency, party tokens, payload commitment, idempotency key, expiry, and protocol version.
+- Verify the digest and all required signatures before calling a transport.
+- Require BIP-340 and BLS evidence under the currently pinned bridge profile; keep independent signer/key IDs and participant bindings.
+- Check key status, activation window, revocation, algorithm profile, and policy at verification time.
+- Enforce idempotency at the durable receiving adapter. Same key + same digest returns the original reference; same key + different digest is rejected.
+- Treat timeout as **Unknown**, never as proof of failure. Resolve status before retrying.
+- Use authoritative participant receipts for settlement status. Chain confirmation is not bank settlement.
+
+### 3.3 Cryptographic key custody
+
+- Generate and use private keys inside institution-controlled HSMs or approved signing services.
+- Never place private keys, seeds, PINs, recovery material, or raw HSM credentials in source, Git, CI, environment dumps, application logs, or blockchain state.
+- Keep public-key registration separate from key generation and private-key operations.
+- Require dual control for activation, rotation, export exceptions, recovery, suspension, and revocation.
+- Maintain immutable key identifiers, algorithm/ciphersuite, participant binding, status, validity, approver identities, and audit evidence.
+- Define compromise response and emergency revocation before production.
+- Validate the exact HSM model, firmware, module certificate, operational mode, and approved mechanisms with the institution. A generic HSM interface is not a certified HSM integration.
+- Do not silently downgrade from HSM signing to software private keys.
+- Keep BLS PoP validation mandatory before a key is eligible for fast aggregate verification. Reassess the pinned BLS specification and cross-implementation interoperability before production.
+
+### 3.4 Data protection and privacy
+
+- SDK request fields are opaque references and cryptographic commitments, not customer account numbers or names.
+- Keep PII, account data, sanctions screening details, and bank credentials in the institution's governed environment.
+- Encrypt data in transit and at rest using institution-approved profiles; protect backups and recovery copies equivalently.
+- Apply data minimization, retention limits, purpose limitation, deletion/legal hold processes, and privacy impact review.
+- Never put secrets or payment PII into telemetry, exception strings, tracing attributes, or audit metadata.
+- Hashes are not automatically anonymous; low-entropy or guessable fields must not be hashed as a substitute for tokenization.
+
+### 3.5 API and operational resilience
+
+- Apply request size limits, strict parsing, schema validation, bounded concurrency, deadlines, rate limits, and backpressure.
+- Use circuit breakers and bulkheads per participant and per rail; avoid one participant exhausting shared resources.
+- Make retries explicit, bounded, and safe only when idempotency is guaranteed.
+- Separate accepted, rejected, unknown, and settled states.
+- Persist idempotency and audit events durably before acknowledging operations where required by the integration contract.
+- Use authenticated, integrity-protected audit logs with synchronized time, restricted access, retention, and alerting.
+- Define RTO/RPO per institution; test backup restoration, regional failure, key service outage, and reconciliation recovery.
+- Never silently convert reconciliation mismatches into success.
+
+### 3.6 Secure software supply chain
+
+- Pin Go toolchain and dependencies; review dependency changes and vulnerability advisories.
+- Run formatting, unit tests, race tests, fuzz tests for parsers/encoders, static analysis, dependency scanning, secret scanning, and reproducible build checks.
+- Generate an SBOM and retain build provenance for release candidates.
+- Require code-owner review for cryptography, HSM, payment state machine, authorization, and production transport changes.
+- Sign release artifacts and verify signatures before deployment.
+- Keep CI permissions read-only by default; isolate release signing from ordinary test jobs.
+- Treat test success as evidence for tested properties only, not as certification or a proof of security.
+
+## 4. Public SDK contract
+
+The initial public package is `github.com/docufank/docufank.chain/pkg/institutional`.
+
+- `NewSandboxClient` requires an explicit verifier and a sandbox transport.
+- `Submit` validates the request, expiry, digest, signature evidence shape, and verifier result before invoking the sandbox transport.
+- Digest encoding is versioned, domain-separated, and length-prefixed.
+- The SDK accepts opaque party tokens and a SHA-256 commitment; it does not accept account numbers or private keys.
+- `NewProductionClient` always returns `ErrProductionUnavailable`.
+- The SDK does not contain a network client, bank endpoint, credential loader, HSM driver, or production transport.
+- The transport implementation is an explicit trust boundary and must be independently reviewed. The Go interface name alone cannot prove that a third-party implementation is a sandbox.
+
+## 5. Implementation phases and release gates
+
+### Phase 1 — Public SDK and protocol contract
+
+- Public Go package, request validation, canonical digest, evidence verification hook, sandbox-only transport.
+- Golden digest vectors, malformed input tests, expiry tests, context cancellation tests, fuzz tests.
+- No live network transport.
+
+**Exit gate:** API contract reviewed; deterministic vectors and fail-closed tests pass.
+
+### Phase 2 — Institutional identity and authorization
+
+- Participant registry and trust anchors.
+- Service identity and mTLS profile.
+- Per-rail/per-operation authorization.
+- Durable audit event schema and dual-control workflow adapter.
+
+**Exit gate:** negative authorization tests, credential rotation/revocation drills, and audit review.
+
+### Phase 3 — HSM and key lifecycle adapters
+
+- Vendor-neutral HSM interface plus independently maintained vendor adapters.
+- Key ceremony, provisioning, attestation, rotation, revocation, recovery and HA.
+- Certified module validation evidence where required by the participant.
+
+**Exit gate:** vendor and institution approve key custody; no software-key fallback; independent crypto review.
+
+### Phase 4 — ISO 20022 conformance
+
+- Versioned message profiles and schema validation.
+- BAH, pacs.008 and any required status/return messages based on participant usage guidelines.
+- Positive and negative participant test packs; deterministic round-trip tests.
+- PII boundary and payload retention review.
+
+**Exit gate:** exact participant XSD and usage guideline validation. A generic ISO 20022 mapping is not enough.
+
+### Phase 5 — Rail adapters and sandbox certification
+
+- Separate adapter per rail and participant.
+- Explicit environment configuration, certificate pinning/rotation, timeouts, idempotency and status inquiry.
+- BI-FAST and BI-RTGS official sandbox testing only after authorized access.
+- No shared assumptions between different payment rails.
+
+**Exit gate:** official sandbox evidence and participant sign-off. No production switch in this phase.
+
+### Phase 6 — Resilience and security assurance
+
+- Load, soak, chaos, failover, backup restore, key service outage and network partition tests.
+- Replay, duplicate, altered payload, invalid signature, revoked key, stale certificate, privilege escalation and parser fuzz testing.
+- Independent penetration test, threat model review, remediation and retest.
+- Settlement reconciliation and exception operations drills.
+
+**Exit gate:** approved risk acceptance, tested RTO/RPO, zero unresolved critical/high findings, independent report.
+
+### Phase 7 — Production authorization
+
+- Participant agreement, regulator/central-bank approvals where applicable, legal/compliance/privacy review.
+- Production architecture and operational runbooks signed by the participant.
+- Segregated production deployment, monitored canary, rollback and emergency stop.
+- Independent release approval.
+
+**Exit gate:** all prerequisites documented. Production remains disabled until then.
+
+## 6. Mandatory negative tests
+
+At minimum, the SDK and adapters must prove that:
+
+- expired, malformed, oversized, or unsupported requests never reach a transport;
+- changed payload under a reused idempotency key is rejected;
+- invalid, mismatched, expired, revoked, or unknown signing keys fail closed;
+- missing dual approval blocks sensitive key operations;
+- verifier errors, HSM timeouts, and unavailable crypto backends do not trigger software-key fallback;
+- timeouts produce Unknown and do not trigger blind duplicate payment submission;
+- participant/rail scope mismatch is denied;
+- malformed ISO 20022 messages fail schema and business-rule validation;
+- reconciliation mismatch is visible and cannot be marked settled automatically;
+- cancellation/deadline propagation prevents new submissions;
+- logs and traces contain no PII, credentials, or key material.
+
+## 7. Explicit non-goals for this release
+
+- No live BI-FAST, BI-RTGS, SWIFT, Fedwire, SEPA, or other payment rail connection.
+- No real money movement or settlement claim.
+- No claim of ISO, NIST, FIPS, PCI DSS, Bank Indonesia, or bank certification.
+- No production-grade HSM vendor integration or institutional IAM integration.
+- No claim that BLS draft-profile implementation is a final IETF standard.
+- No modification to DOCUFANK V2 consensus, genesis, supply, founder wallet, or private keys.
+
+## 8. Security sign-off checklist
+
+- [ ] Threat model and data-flow review approved.
+- [ ] Participant identity and least-privilege policy tested.
+- [ ] Key lifecycle and dual-control procedures exercised.
+- [ ] HSM model, firmware and certificate evidence verified.
+- [ ] Crypto implementation independently reviewed and cross-tested.
+- [ ] ISO 20022 participant profile validated.
+- [ ] Idempotency, replay, timeout and reconciliation tests passed.
+- [ ] Load, failover, recovery and incident exercises passed.
+- [ ] Independent penetration test findings remediated and retested.
+- [ ] Legal, privacy, compliance, regulator and participant approvals documented.
+- [ ] Production kill switch, rollback, monitoring and on-call ownership tested.
