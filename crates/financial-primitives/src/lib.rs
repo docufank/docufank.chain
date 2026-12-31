@@ -31,7 +31,11 @@ impl CurrencyCode {
 
 impl fmt::Display for CurrencyCode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", core::str::from_utf8(&self.0).map_err(|_| fmt::Error)?)
+        write!(
+            f,
+            "{}",
+            core::str::from_utf8(&self.0).map_err(|_| fmt::Error)?
+        )
     }
 }
 
@@ -44,7 +48,10 @@ pub struct Money {
 impl Money {
     pub fn new(currency: CurrencyCode, minor_units: i128) -> Result<Self, MoneyError> {
         currency.exponent()?;
-        Ok(Self { currency, minor_units })
+        Ok(Self {
+            currency,
+            minor_units,
+        })
     }
 
     pub const fn currency(self) -> CurrencyCode {
@@ -59,18 +66,28 @@ impl Money {
         if self.currency != other.currency {
             return Err(MoneyError::CurrencyMismatch);
         }
-        let minor_units = self.minor_units.checked_add(other.minor_units)
+        let minor_units = self
+            .minor_units
+            .checked_add(other.minor_units)
             .ok_or(MoneyError::Overflow)?;
-        Ok(Self { currency: self.currency, minor_units })
+        Ok(Self {
+            currency: self.currency,
+            minor_units,
+        })
     }
 
     pub fn checked_sub(self, other: Self) -> Result<Self, MoneyError> {
         if self.currency != other.currency {
             return Err(MoneyError::CurrencyMismatch);
         }
-        let minor_units = self.minor_units.checked_sub(other.minor_units)
+        let minor_units = self
+            .minor_units
+            .checked_sub(other.minor_units)
             .ok_or(MoneyError::Overflow)?;
-        Ok(Self { currency: self.currency, minor_units })
+        Ok(Self {
+            currency: self.currency,
+            minor_units,
+        })
     }
 }
 
@@ -117,6 +134,9 @@ mod tests {
 
     #[test]
     fn rejects_unknown_currency_instead_of_guessing_precision() {
-        assert_eq!(CurrencyCode::parse("XYZ").unwrap().exponent(), Err(MoneyError::UnsupportedCurrency));
+        assert_eq!(
+            CurrencyCode::parse("XYZ").unwrap().exponent(),
+            Err(MoneyError::UnsupportedCurrency)
+        );
     }
 }
