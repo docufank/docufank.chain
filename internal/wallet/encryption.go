@@ -62,7 +62,9 @@ func validateWallet(w *Wallet) error {
 
 		seen[account.Address] = true
 
-		kp, err := walletcrypto.KeyPairFromPrivate(account.Private)
+		privateBytes := []byte(account.Private)
+		kp, err := walletcrypto.KeyPairFromPrivateBytes(privateBytes)
+		wipeBytes(privateBytes)
 		if err != nil {
 			return fmt.Errorf("account %d: invalid private key: %w", i, err)
 		}
@@ -89,6 +91,7 @@ func Encrypt(w *Wallet, password []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("marshal wallet: %w", err)
 	}
+	defer wipeBytes(plaintext)
 
 	salt := make([]byte, WalletSaltSize)
 
@@ -106,6 +109,7 @@ func Encrypt(w *Wallet, password []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("derive encryption key: %w", err)
 	}
+	defer wipeBytes(key)
 
 	block, err := aes.NewCipher(key)
 	if err != nil {
@@ -194,6 +198,7 @@ func Decrypt(data, password []byte) (*Wallet, error) {
 	if err != nil {
 		return nil, fmt.Errorf("derive decryption key: %w", err)
 	}
+	defer wipeBytes(key)
 
 	block, err := aes.NewCipher(key)
 	if err != nil {
@@ -216,6 +221,7 @@ func Decrypt(data, password []byte) (*Wallet, error) {
 			"wallet decryption failed: incorrect password or corrupted data",
 		)
 	}
+	defer wipeBytes(plaintext)
 
 	var w Wallet
 
@@ -228,4 +234,11 @@ func Decrypt(data, password []byte) (*Wallet, error) {
 	}
 
 	return &w, nil
+}
+
+// wipeBytes overwrites temporary sensitive byte buffers before they are released.
+func wipeBytes(value []byte) {
+	for i := range value {
+		value[i] = 0
+	}
 }

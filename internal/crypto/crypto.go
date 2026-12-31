@@ -25,17 +25,25 @@ func GenerateKeyPair() (KeyPair, error) {
 }
 
 func KeyPairFromPrivate(privateHex string) (KeyPair, error) {
-	priv, err := hex.DecodeString(privateHex)
+	return KeyPairFromPrivateBytes([]byte(privateHex))
+}
+
+// KeyPairFromPrivateBytes decodes a private key without creating an additional
+// immutable string copy of the input buffer.
+func KeyPairFromPrivateBytes(privateHex []byte) (KeyPair, error) {
+	priv := make([]byte, ed25519.PrivateKeySize)
+	n, err := hex.Decode(priv, privateHex)
 	if err != nil {
+		clear(priv)
 		return KeyPair{}, fmt.Errorf("invalid private key encoding: %w", err)
 	}
-
-	if len(priv) != ed25519.PrivateKeySize {
+	if n != ed25519.PrivateKeySize {
+		clear(priv)
 		return KeyPair{}, fmt.Errorf("invalid private key length")
 	}
+	defer clear(priv)
 
 	publicKey := ed25519.PrivateKey(priv).Public().(ed25519.PublicKey)
-
 	return KeyPair{
 		Public:  hex.EncodeToString(publicKey),
 		Private: hex.EncodeToString(priv),
@@ -49,8 +57,11 @@ func Sign(privateHex, message string) (string, error) {
 	}
 
 	if len(priv) != ed25519.PrivateKeySize {
+		clear(priv)
 		return "", fmt.Errorf("invalid private key length")
 	}
+
+	defer clear(priv)
 
 	signature := ed25519.Sign(ed25519.PrivateKey(priv), []byte(message))
 
