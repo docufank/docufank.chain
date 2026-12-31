@@ -16,6 +16,7 @@ import (
 var (
 	ErrUnauthenticated = errors.New("institutional service identity is not authenticated")
 	ErrCertificateRevoked = errors.New("institutional client certificate is revoked")
+	ErrCertificateStatusUnavailable = errors.New("institutional client certificate status is unavailable")
 )
 
 type ServiceIdentity struct {
@@ -28,7 +29,7 @@ type ServiceIdentity struct {
 // CertificateRevocationChecker must consult the institution's current CRL,
 // OCSP, or equivalent revocation source. A nil checker is rejected.
 type CertificateRevocationChecker interface {
-	CheckCertificate(context.Context, *x509.Certificate) error
+	CheckCertificate(context.Context, *x509.Certificate) (bool, error)
 }
 
 type TLSIdentityProfile struct {
@@ -67,8 +68,12 @@ func AuthenticateTLSClient(ctx context.Context, state tls.ConnectionState, profi
 	if err != nil {
 		return ServiceIdentity{}, err
 	}
-	if err := profile.Revocation.CheckCertificate(ctx, leaf); err != nil {
-		return ServiceIdentity{}, fmt.Errorf("%w: %v", ErrCertificateRevoked, err)
+	revoked, err := profile.Revocation.CheckCertificate(ctx, leaf)
+	if err != nil {
+		return ServiceIdentity{}, ErrCertificateStatusUnavailable
+	}
+	if revoked {
+		return ServiceIdentity{}, ErrCertificateRevoked
 	}
 	if err := ctx.Err(); err != nil {
 		return ServiceIdentity{}, err
@@ -83,6 +88,9 @@ func AuthenticateTLSClient(ctx context.Context, state tls.ConnectionState, profi
 }
 
 func parseServiceURI(cert *x509.Certificate, trustDomain string) (string, string, error) {
+	if len(cert.URIs) != 1 {
+		return "", "", ErrUnauthenticated
+	}
 	var identity *url.URL
 	for _, candidate := range cert.URIs {
 		if candidate == nil || candidate.Scheme != "spiffe" || candidate.Host != trustDomain ||
