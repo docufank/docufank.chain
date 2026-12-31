@@ -163,3 +163,26 @@ existing unit tests validate payload integrity and ceremony serialization; CI
 still does not exercise a real PostgreSQL server or prove multi-node fencing.
 A PostgreSQL-backed integration suite and institution-controlled HA/failover
 drills remain required before production acceptance.
+
+
+## Phase 3G — infrastructure-independent concurrency assurance
+
+Until a PostgreSQL service, physical server or VPS is provisioned, development
+and CI use the in-memory reference store. The current test suite exercises
+atomic role uniqueness and approver uniqueness with concurrent goroutines:
+many distinct approvers racing for one role must yield exactly one stored
+approval, and one approver racing across different roles must also yield
+exactly one stored approval. These tests are suitable for Go's race detector
+and require no external database or network service.
+
+The approval audit action is named `approval_verified`: it records that the
+identity/signature verifier accepted the submission before the store's atomic
+uniqueness check. It does not claim that the approval was durably committed.
+A separate persisted-outcome audit event should be added with a transactional
+audit implementation when the durable shared store is deployed.
+
+The in-memory store is process-local and loses state on restart. It is not
+suitable for production, multi-process coordination, disaster recovery or
+real HSM ceremonies. PostgreSQL and HA integration remain deferred until
+infrastructure is available. No live HSM or bank operation is enabled by
+these tests.
