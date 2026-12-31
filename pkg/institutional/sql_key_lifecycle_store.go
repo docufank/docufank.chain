@@ -376,4 +376,3 @@ func (s *SQLKeyLifecycleStore) VerifyAuditChain(ctx context.Context) error {
 	}
 	return tx.Commit()
 }
-
