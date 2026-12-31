@@ -26,14 +26,14 @@ const (
 )
 
 type PKCS11KeyTemplate struct {
-	Label        string
-	Algorithm    KeyAlgorithm
-	Mechanism    PKCS11Mechanism
-	Private      bool
-	Sensitive    bool
-	Extractable  bool
-	SignEnabled  bool
-	OperationID  string
+	Label         string
+	Algorithm     KeyAlgorithm
+	Mechanism     PKCS11Mechanism
+	Private       bool
+	Sensitive     bool
+	Extractable   bool
+	SignEnabled   bool
+	OperationID   string
 	ParticipantID string
 }
 
