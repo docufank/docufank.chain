@@ -21,16 +21,16 @@ const (
 )
 
 type ExchangeDeposit struct {
-	ID            string              `json:"id"`
-	EventID       string              `json:"event_id"`
-	TxID          string              `json:"txid"`
-	OutputIndex   uint32              `json:"output_index"`
-	Address       string              `json:"address"`
-	AccountRef    string              `json:"account_ref"`
-	ValueDUF      int64               `json:"value_duf"`
-	BlockHash     string              `json:"block_hash"`
-	BlockHeight   uint64              `json:"block_height"`
-	Confirmations uint64              `json:"confirmations"`
+	ID            string               `json:"id"`
+	EventID       string               `json:"event_id"`
+	TxID          string               `json:"txid"`
+	OutputIndex   uint32               `json:"output_index"`
+	Address       string               `json:"address"`
+	AccountRef    string               `json:"account_ref"`
+	ValueDUF      int64                `json:"value_duf"`
+	BlockHash     string               `json:"block_hash"`
+	BlockHeight   uint64               `json:"block_height"`
+	Confirmations uint64               `json:"confirmations"`
 	State         ExchangeDepositState `json:"state"`
 }
 
@@ -41,9 +41,9 @@ type exchangeDepositRecord struct {
 // ExchangeDepositTracker is an in-memory event planner for local development.
 // It does not credit balances, sign transactions, or persist exchange ledgers.
 type ExchangeDepositTracker struct {
-	mu                sync.Mutex
-	minConfirmations  uint64
-	records           map[string]exchangeDepositRecord
+	mu               sync.Mutex
+	minConfirmations uint64
+	records          map[string]exchangeDepositRecord
 }
 
 func NewExchangeDepositTracker(minConfirmations uint64) (*ExchangeDepositTracker, error) {
