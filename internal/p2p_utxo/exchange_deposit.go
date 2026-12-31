@@ -153,7 +153,7 @@ func (t *ExchangeDepositTracker) Reconcile(active []ExchangeDeposit) ([]Exchange
 		reorged := previous.Deposit
 		reorged.State = ExchangeDepositReorged
 		reorged.Confirmations = 0
-		reorged.EventID = depositEventID(id, reorged.BlockHash, reorged.State)
+		reorged.EventID = depositEventID(id, reorged.BlockHash, reorged.State, previous.Deposit.EventID)
 		events = append(events, reorged)
 		t.records[id] = exchangeDepositRecord{Deposit: reorged}
 	}
@@ -181,7 +181,7 @@ func (t *ExchangeDepositTracker) Reconcile(active []ExchangeDeposit) ([]Exchange
 			continue
 		}
 		observed.State = state
-		observed.EventID = depositEventID(id, observed.BlockHash, state)
+		observed.EventID = depositEventID(id, observed.BlockHash, state, previous.Deposit.EventID)
 		events = append(events, observed)
 		t.records[id] = exchangeDepositRecord{Deposit: observed}
 	}
