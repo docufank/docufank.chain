@@ -160,14 +160,21 @@ Implemented baseline in `pkg/institutional/identity.go` and `authorization.go`:
 
 **Exit gate:** vendor and institution approve key custody; real HSM key ceremony, dual-control, recovery, revocation and failover drills pass; independent crypto and adapter review passes; no software-key fallback.
 
-### Phase 4 — ISO 20022 conformance
+### Phase 4 — ISO 20022 interoperability baseline
 
-- Versioned message profiles and schema validation.
-- BAH, pacs.008 and any required status/return messages based on participant usage guidelines.
-- Positive and negative participant test packs; deterministic round-trip tests.
-- PII boundary and payload retention review.
+**Implemented SDK mapping contracts** in `pkg/institutional/iso20022.go`:
 
-**Exit gate:** exact participant XSD and usage guideline validation. A generic ISO 20022 mapping is not enough.
+- Versioned profile metadata explicitly declares message definition, business service, settlement method/date, charge bearer, currency and currency exponent. The SDK never infers settlement date or currency precision.
+- Builds separate `head.001.001.02` Business Application Header and `pacs.008.001.08` Document payloads.
+- Resolves debtor and creditor names/accounts/BICs through an off-chain participant resolver; opaque tokens are not copied into XML or chain metadata.
+- Parses bounded, single-transaction `pacs.002.001.10` status reports, checks namespace and supported status values, rejects DTD/entity declarations and trailing XML documents.
+- Builds `pacs.004.001.09` return messages only from explicit original bank-message references, amount, currency and return reason; a blockchain event alone never triggers a bank return.
+- Requires an injected `ISO20022SchemaValidator` for the exact BAH and message definition before returning or accepting XML. Missing validator, XSD error, invalid profile or malformed references fail closed.
+- Tests cover BAH/pacs.008 mapping, off-chain party resolution, IDR precision, XSD failure, pacs.002 status parsing and parser negative cases, and pacs.004 original-reference requirements.
+
+**Important conformance boundary:** the repository does not bundle or claim validation against official ISO XSD files or any bank/BI usage guideline. The test validator is a fake fixture and does not perform XSD validation. No participant-specific BAH rules, supplementary data, clearing-system extensions, scheme-specific status mapping, multi-transaction batches, or certified parser/serializer are included. Production use requires version-pinned official XSDs, participant usage guidelines, an independently reviewed validator, real sample messages, and participant positive/negative certification packs.
+
+**Exit gate:** exact participant XSD and usage-guideline validation, including official sample messages and business-rule certification. A generic ISO 20022 mapping is not enough.
 
 ### Phase 5 — Rail adapters and sandbox certification
 
@@ -231,7 +238,7 @@ At minimum, the SDK and adapters must prove that:
 - [ ] HSM public-key binding, signing leases, revocation fencing, orphan-key reconciliation, and no-fallback behavior independently tested.
 - [ ] HSM model, firmware and certificate evidence verified.
 - [ ] Crypto implementation independently reviewed and cross-tested.
-- [ ] ISO 20022 participant profile validated.
+- [ ] ISO 20022 participant profile validated against version-pinned official XSDs and participant usage guidelines.
 - [ ] Idempotency, replay, timeout and reconciliation tests passed.
 - [ ] Load, failover, recovery and incident exercises passed.
 - [ ] Independent penetration test findings remediated and retested.
