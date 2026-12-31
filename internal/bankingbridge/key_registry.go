@@ -1,6 +1,7 @@
 package bankingbridge
 
 import (
+	"bytes"
 	"errors"
 	"sync"
 
@@ -37,6 +38,12 @@ func (r *KeyRegistry) RegisterSchnorr(keyID string, publicKey []byte) error {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if existing, ok := r.keys[keyID]; ok {
+		if existing.Scheme == SchemeBIP340 && bytes.Equal(existing.PublicKey, publicKey) {
+			return nil
+		}
+		return errors.New("key ID is already registered with different key material")
+	}
 	r.keys[keyID] = KeyRecord{ID: keyID, Scheme: SchemeBIP340, PublicKey: append([]byte(nil), publicKey...)}
 	return nil
 }
