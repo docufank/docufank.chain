@@ -174,7 +174,7 @@ func (i *ExchangeIndexer) MatchesTip(genesisHash string, height uint64, tipHash 
 	}
 	i.mu.RLock()
 	defer i.mu.RUnlock()
-	return i.snapshot.Version == exchangeIndexVersion &&
+	return i.verified && i.snapshot.Version == exchangeIndexVersion &&
 		i.snapshot.GenesisHash == genesisHash &&
 		uint64(len(i.snapshot.BlockHashes)) == height+1 &&
 		len(i.snapshot.BlockHashes) > 0 &&
