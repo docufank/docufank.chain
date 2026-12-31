@@ -11,12 +11,13 @@ module Docufank
     Money = Data.define(:currency, :minor_units) do
       def initialize(currency:, minor_units:)
         code = String(currency)
-        amount = Integer(minor_units)
+        unless minor_units.is_a?(Integer) && minor_units.positive?
+          raise InvalidRequest, "minor_units must be a positive integer"
+        end
         raise InvalidRequest, "currency must be uppercase ISO alpha code" unless /\A[A-Z]{3}\z/.match?(code)
-        raise InvalidRequest, "minor_units must be positive" unless amount.positive?
-        super(currency: code.freeze, minor_units: amount)
+        super(currency: code.freeze, minor_units: minor_units)
       rescue ArgumentError, TypeError
-        raise InvalidRequest, "minor_units must be an integer"
+        raise InvalidRequest, "invalid money value"
       end
     end
 
