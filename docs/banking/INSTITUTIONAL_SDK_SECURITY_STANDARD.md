@@ -147,7 +147,7 @@ Implemented baseline in `pkg/institutional/identity.go` and `authorization.go`:
 **Implemented SDK contracts** in `pkg/institutional/hsm_lifecycle.go`:
 
 - Vendor-neutral `HSMBackend` exposes health, key generation, public-key retrieval and signing. It has no private-key export method and no software-signing fallback.
-- Provisioning creates a key inside the HSM and registers only public metadata as `Pending`; activation is a separate dual-approved operation.
+- Provisioning requests an HSM key in the disabled state and registers only public metadata as `Pending`; activation is a separate dual-approved operation. Suspension, retirement and revocation disable the HSM key; reactivation commits the approved state before enabling it in the HSM, failing closed if enablement fails.
 - Lifecycle states are `Pending`, `Active`, `Suspended`, `Retired`, and terminal `Revoked`, with explicit transition rules.
 - Every provisioning and state transition requires two distinct approvals bound to the participant, operation ID, key ID, algorithm and target state; the approver IDs and operation digest are committed with the audit event.
 - HSM key generation must be idempotent for a participant + operation ID and reject reuse with different parameters.
@@ -156,7 +156,7 @@ Implemented baseline in `pkg/institutional/identity.go` and `authorization.go`:
 - HSM failures, key mismatch, invalid signatures and unavailable storage fail closed. If HSM generation succeeds but durable registration fails, the operation reports an orphaned HSM key for manual reconciliation; it does not silently delete or export key material.
 - Tests cover approval gating, lifecycle transitions, signing, revoked-key denial, HSM outage, public-key mismatch, and orphaned provisioning.
 
-**Integration boundaries / not implemented:** there is no vendor-specific PKCS#11, CloudHSM, network-HSM, or hardware provisioning adapter; no hardware attestation or key ceremony implementation; no production durable database/audit adapter; and no HSM HA/failover certification. The in-memory store and fake HSM used in tests are test fixtures only. Production adapters must implement atomic audit/state commits and signing leases across all service instances, enforce institution-specific approver roles, validate public keys and signatures using the pinned crypto profiles, and be tested against the actual HSM model/firmware.
+**Integration boundaries / not implemented:** there is no vendor-specific PKCS#11, CloudHSM, network-HSM, hardware provisioning adapter, or verified hardware key-attestation flow; no hardware attestation or key ceremony implementation; no production durable database/audit adapter; and no HSM HA/failover certification. The in-memory store and fake HSM used in tests are test fixtures only. Production adapters must implement atomic audit/state commits and signing leases across all service instances, enforce institution-specific approver roles, validate public keys and signatures using the pinned crypto profiles, and be tested against the actual HSM model/firmware.
 
 **Exit gate:** vendor and institution approve key custody; real HSM key ceremony, dual-control, recovery, revocation and failover drills pass; independent crypto and adapter review passes; no software-key fallback.
 
