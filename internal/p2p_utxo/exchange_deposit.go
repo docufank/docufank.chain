@@ -122,6 +122,31 @@ func depositEventID(depositID, blockHash string, state ExchangeDepositState, pre
 	return hex.EncodeToString(sum[:])
 }
 
+
+func (t *ExchangeDepositTracker) Restore(observations []ExchangeDeposit) error {
+	if t == nil {
+		return errors.New("exchange deposit tracker is nil")
+	}
+	restored := make(map[string]exchangeDepositRecord, len(observations))
+	for _, observation := range observations {
+		if len(observation.TxID) != 64 || !isHexDigest(observation.TxID) ||
+			observation.ID != fmt.Sprintf("%s:%d", strings.ToLower(observation.TxID), observation.OutputIndex) ||
+			!isHexDigest(observation.BlockHash) || !wallet.IsValidAddress(observation.Address) ||
+			strings.TrimSpace(observation.AccountRef) == "" || len(observation.AccountRef) > 128 ||
+			observation.ValueDUF <= 0 || observation.EventID == "" {
+			return errors.New("invalid persisted exchange deposit observation")
+		}
+		if _, duplicate := restored[observation.ID]; duplicate {
+			return errors.New("duplicate persisted exchange deposit observation")
+		}
+		restored[observation.ID] = exchangeDepositRecord{Deposit: observation}
+	}
+	t.mu.Lock()
+	t.records = restored
+	t.mu.Unlock()
+	return nil
+}
+
 // Reconcile emits deterministic state-transition events for the current active
 // chain. A previously confirmed deposit that disappears after a reorg emits a
 // reorged event; the consumer must reverse any prior credit idempotently.
