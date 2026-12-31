@@ -135,7 +135,8 @@ Implemented baseline in `pkg/institutional/identity.go` and `authorization.go`:
 - Check certificate validity, client-auth EKU, verified-chain leaf binding, and exact trust domain.
 - Enforce exact participant + service + rail + action grants. Wildcards and duplicate grants are rejected.
 - Require an audit sink for every authorization decision. Audit failure denies access; audit fields are bounded and omit untrusted malformed identifiers.
-- Provide a dual-approval verification contract requiring two distinct approver identities bound to the same participant, operation, digest, and expiry.
+- Key rotation and participant-administration actions are denied by the ordinary authorization method and must use the dual-approval authorization path.
+- Provide a dual-approval verification contract requiring two distinct approver identities bound to the same participant, operation, digest, and expiry. Key rotation and participant-administration actions cannot pass through ordinary authorization without this gate.
 
 **Important integration boundary:** this package does not create the TLS listener or configure the institution's CA roots. The hosting service must use `tls.RequireAndVerifyClientCert`, institution-approved `ClientCAs`, secure TLS versions/ciphers, and pass the actual completed connection state. Certificate revocation checking, durable tamper-evident audit storage, institutional approver-role verification, participant registry distribution, and credential rotation operations still require institution-specific adapters. The SDK's interfaces and tests do not constitute an mTLS deployment or a certified IAM implementation.
 
