@@ -244,7 +244,7 @@ func (c *HSMCeremonyCoordinator) Approve(ctx context.Context, ceremonyID string,
 	if err := c.audit.AppendCeremonyEvent(ctx, HSMCeremonyAuditEvent{
 		At: now, CeremonyID: ceremony.ID, ParticipantID: ceremony.ParticipantID,
 		Kind: ceremony.Kind, DigestHex: ceremony.DigestHex,
-		ActorID: approval.ApproverID, Action: "approval_accepted", ReasonCode: approval.Role,
+		ActorID: approval.ApproverID, Action: "approval_verified", ReasonCode: approval.Role,
 	}); err != nil {
 		return HSMKeyCeremony{}, fmt.Errorf("%w: approval not stored", ErrAuditUnavailable)
 	}
