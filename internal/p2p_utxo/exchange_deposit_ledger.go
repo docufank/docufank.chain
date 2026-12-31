@@ -24,19 +24,19 @@ type ExchangeLedgerEntry struct {
 	BlockHash   string              `json:"block_hash"`
 }
 
-type exchangeLedgerDeposit struct {
+type ExchangeLedgerDepositRecord struct {
 	AccountRef string              `json:"account_ref"`
 	ValueDUF   int64                `json:"value_duf"`
 	BlockHash  string               `json:"block_hash"`
 	State      ExchangeDepositState `json:"state"`
 }
 
-type exchangeLedgerSnapshot struct {
+type ExchangeDepositLedgerSnapshot struct {
 	Version       uint32                           `json:"version"`
 	Revision      uint64                           `json:"revision"`
 	Checksum      string                           `json:"checksum"`
 	Balances      map[string]int64                 `json:"balances_duf"`
-	Deposits      map[string]exchangeLedgerDeposit `json:"deposits"`
+	Deposits      map[string]ExchangeLedgerDepositRecord `json:"deposits"`
 	AppliedEvents map[string]struct{}              `json:"applied_events"`
 	Entries       []ExchangeLedgerEntry            `json:"entries"`
 }
@@ -44,8 +44,8 @@ type exchangeLedgerSnapshot struct {
 // ExchangeDepositLedgerStore persists a complete ledger snapshot. Implementations
 // must serialize writers. The file implementation below is single-process only.
 type ExchangeDepositLedgerStore interface {
-	Load() (exchangeLedgerSnapshot, error)
-	Save(exchangeLedgerSnapshot) error
+	Load() (ExchangeDepositLedgerSnapshot, error)
+	Save(ExchangeDepositLedgerSnapshot) error
 }
 
 type FileExchangeDepositLedgerStore struct {
@@ -60,17 +60,17 @@ func NewFileExchangeDepositLedgerStore(path string) (*FileExchangeDepositLedgerS
 	return &FileExchangeDepositLedgerStore{path: path}, nil
 }
 
-func newExchangeLedgerSnapshot() exchangeLedgerSnapshot {
-	return exchangeLedgerSnapshot{
+func newExchangeLedgerSnapshot() ExchangeDepositLedgerSnapshot {
+	return ExchangeDepositLedgerSnapshot{
 		Version:       exchangeLedgerVersion,
 		Balances:      make(map[string]int64),
-		Deposits:      make(map[string]exchangeLedgerDeposit),
+		Deposits:      make(map[string]ExchangeLedgerDepositRecord),
 		AppliedEvents: make(map[string]struct{}),
 		Entries:       make([]ExchangeLedgerEntry, 0),
 	}
 }
 
-func exchangeLedgerChecksum(snapshot exchangeLedgerSnapshot) string {
+func exchangeLedgerChecksum(snapshot ExchangeDepositLedgerSnapshot) string {
 	snapshot.Checksum = ""
 	data, err := json.Marshal(snapshot)
 	if err != nil {
@@ -80,9 +80,9 @@ func exchangeLedgerChecksum(snapshot exchangeLedgerSnapshot) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (s *FileExchangeDepositLedgerStore) Load() (exchangeLedgerSnapshot, error) {
+func (s *FileExchangeDepositLedgerStore) Load() (ExchangeDepositLedgerSnapshot, error) {
 	if s == nil {
-		return exchangeLedgerSnapshot{}, errors.New("exchange ledger store is nil")
+		return ExchangeDepositLedgerSnapshot{}, errors.New("exchange ledger store is nil")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -91,21 +91,21 @@ func (s *FileExchangeDepositLedgerStore) Load() (exchangeLedgerSnapshot, error) 
 		return newExchangeLedgerSnapshot(), nil
 	}
 	if err != nil {
-		return exchangeLedgerSnapshot{}, fmt.Errorf("read exchange ledger: %w", err)
+		return ExchangeDepositLedgerSnapshot{}, fmt.Errorf("read exchange ledger: %w", err)
 	}
-	var snapshot exchangeLedgerSnapshot
+	var snapshot ExchangeDepositLedgerSnapshot
 	if err := json.Unmarshal(data, &snapshot); err != nil {
-		return exchangeLedgerSnapshot{}, fmt.Errorf("decode exchange ledger: %w", err)
+		return ExchangeDepositLedgerSnapshot{}, fmt.Errorf("decode exchange ledger: %w", err)
 	}
 	if snapshot.Version != exchangeLedgerVersion || snapshot.Checksum == "" ||
 		snapshot.Checksum != exchangeLedgerChecksum(snapshot) ||
 		snapshot.Balances == nil || snapshot.Deposits == nil || snapshot.AppliedEvents == nil {
-		return exchangeLedgerSnapshot{}, errors.New("exchange ledger version, checksum, or required data is invalid")
+		return ExchangeDepositLedgerSnapshot{}, errors.New("exchange ledger version, checksum, or required data is invalid")
 	}
 	return snapshot, nil
 }
 
-func (s *FileExchangeDepositLedgerStore) Save(snapshot exchangeLedgerSnapshot) error {
+func (s *FileExchangeDepositLedgerStore) Save(snapshot ExchangeDepositLedgerSnapshot) error {
 	if s == nil {
 		return errors.New("exchange ledger store is nil")
 	}
@@ -158,7 +158,7 @@ func (s *FileExchangeDepositLedgerStore) Save(snapshot exchangeLedgerSnapshot) e
 type ExchangeDepositLedger struct {
 	mu      sync.Mutex
 	store   ExchangeDepositLedgerStore
-	state   exchangeLedgerSnapshot
+	state   ExchangeDepositLedgerSnapshot
 }
 
 func NewExchangeDepositLedger(store ExchangeDepositLedgerStore) (*ExchangeDepositLedger, error) {
@@ -217,7 +217,7 @@ func (l *ExchangeDepositLedger) Apply(event ExchangeDeposit) (bool, error) {
 		if exists && previous.BlockHash == event.BlockHash && previous.State == ExchangeDepositConfirmed {
 			return false, errors.New("confirmed deposit cannot transition backwards to pending")
 		}
-		next.Deposits[event.ID] = exchangeLedgerDeposit{
+		next.Deposits[event.ID] = ExchangeLedgerDepositRecord{
 			AccountRef: event.AccountRef, ValueDUF: event.ValueDUF,
 			BlockHash: event.BlockHash, State: ExchangeDepositPending,
 		}
@@ -250,13 +250,13 @@ func (l *ExchangeDepositLedger) Apply(event ExchangeDeposit) (bool, error) {
 			EventID: event.EventID, DepositID: event.ID, AccountRef: event.AccountRef,
 			AmountDUF: event.ValueDUF, Kind: "deposit_credit", BlockHash: event.BlockHash,
 		})
-		next.Deposits[event.ID] = exchangeLedgerDeposit{
+		next.Deposits[event.ID] = ExchangeLedgerDepositRecord{
 			AccountRef: event.AccountRef, ValueDUF: event.ValueDUF,
 			BlockHash: event.BlockHash, State: ExchangeDepositConfirmed,
 		}
 	case ExchangeDepositReorged:
 		if !exists {
-			next.Deposits[event.ID] = exchangeLedgerDeposit{
+			next.Deposits[event.ID] = ExchangeLedgerDepositRecord{
 				AccountRef: event.AccountRef, ValueDUF: event.ValueDUF,
 				BlockHash: event.BlockHash, State: ExchangeDepositReorged,
 			}
@@ -276,7 +276,7 @@ func (l *ExchangeDepositLedger) Apply(event ExchangeDeposit) (bool, error) {
 				AmountDUF: -previous.ValueDUF, Kind: "deposit_reversal", BlockHash: event.BlockHash,
 			})
 		}
-		next.Deposits[event.ID] = exchangeLedgerDeposit{
+		next.Deposits[event.ID] = ExchangeLedgerDepositRecord{
 			AccountRef: previous.AccountRef, ValueDUF: previous.ValueDUF,
 			BlockHash: previous.BlockHash, State: ExchangeDepositReorged,
 		}
@@ -317,8 +317,8 @@ func cloneInt64Map(source map[string]int64) map[string]int64 {
 	return result
 }
 
-func cloneLedgerDeposits(source map[string]exchangeLedgerDeposit) map[string]exchangeLedgerDeposit {
-	result := make(map[string]exchangeLedgerDeposit, len(source))
+func cloneLedgerDeposits(source map[string]ExchangeLedgerDepositRecord) map[string]ExchangeLedgerDepositRecord {
+	result := make(map[string]ExchangeLedgerDepositRecord, len(source))
 	for key, value := range source {
 		result[key] = value
 	}
