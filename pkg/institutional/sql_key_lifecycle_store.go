@@ -198,6 +198,30 @@ func (s *SQLKeyLifecycleStore) Commit(
 	if version < 0 || sequence < 0 || uint64(version) != expectedVersion || version == math.MaxInt64 || sequence == math.MaxInt64 {
 		return 0, ErrKeyStoreConflict
 	}
+	var previousAlgorithm, previousState string
+	lookupErr := tx.QueryRowContext(ctx, `SELECT algorithm, state FROM docufank_institutional_keys
+		WHERE participant_id = $1 AND key_id = $2 FOR UPDATE`,
+		event.ParticipantID, event.KeyID,
+	).Scan(&previousAlgorithm, &previousState)
+	if errors.Is(lookupErr, sql.ErrNoRows) {
+		if event.From != "" || event.To != KeyStatePending {
+			return 0, ErrKeyStateConflict
+		}
+	} else if lookupErr != nil {
+		return 0, lookupErr
+	} else if KeyAlgorithm(previousAlgorithm) != event.Algorithm || KeyState(previousState) != event.From {
+		return 0, ErrKeyStateConflict
+	}
+	matched := false
+	for _, record := range records {
+		if record.ParticipantID == event.ParticipantID && record.KeyID == event.KeyID {
+			matched = record.Algorithm == event.Algorithm && record.State == event.To
+			break
+		}
+	}
+	if !matched {
+		return 0, ErrKeyStateConflict
+	}
 	var priorHash string
 	if sequence > 0 {
 		if len(tailHash) != 64 {
