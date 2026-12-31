@@ -1,6 +1,8 @@
 package p2p_utxo
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,6 +30,7 @@ type indexedAddressUTXO struct {
 
 type exchangeIndexSnapshot struct {
 	Version      uint32                          `json:"version"`
+	Checksum     string                          `json:"checksum"`
 	GenesisHash  string                          `json:"genesis_hash"`
 	BlockHashes  []string                        `json:"block_hashes"`
 	Transactions map[string]indexedTransaction   `json:"transactions"`
@@ -41,6 +44,7 @@ type ExchangeIndexer struct {
 	mu       sync.RWMutex
 	path     string
 	snapshot exchangeIndexSnapshot
+	verified bool
 }
 
 func NewExchangeIndexer(path string) (*ExchangeIndexer, error) {
@@ -51,8 +55,9 @@ func NewExchangeIndexer(path string) (*ExchangeIndexer, error) {
 	data, err := os.ReadFile(path)
 	if err == nil {
 		var snapshot exchangeIndexSnapshot
-		if decodeErr := json.Unmarshal(data, &snapshot); decodeErr == nil && snapshot.Version == exchangeIndexVersion {
+		if decodeErr := json.Unmarshal(data, &snapshot); decodeErr == nil && snapshot.Version == exchangeIndexVersion && snapshot.Checksum != "" && snapshot.Checksum == exchangeSnapshotChecksum(snapshot) {
 			indexer.snapshot = snapshot
+			indexer.verified = true
 		}
 	} else if !os.IsNotExist(err) {
 		return nil, fmt.Errorf("read exchange index: %w", err)
@@ -143,15 +148,17 @@ func (i *ExchangeIndexer) Sync(genesisHash string, blocks []utxoblock.BlockV2) e
 			}
 		}
 	}
+	next.Checksum = exchangeSnapshotChecksum(next)
 	if err := i.persist(next); err != nil {
 		return err
 	}
 	i.snapshot = next
+	i.verified = true
 	return nil
 }
 
 func (i *ExchangeIndexer) matchesActiveChain(genesisHash string, blocks []utxoblock.BlockV2) bool {
-	return i.snapshot.Version == exchangeIndexVersion &&
+	return i.verified && i.snapshot.Version == exchangeIndexVersion &&
 		i.snapshot.GenesisHash == genesisHash &&
 		uint64(len(i.snapshot.BlockHashes)) == uint64(len(blocks)) &&
 		len(i.snapshot.BlockHashes) > 0 &&
@@ -172,6 +179,18 @@ func (i *ExchangeIndexer) MatchesTip(genesisHash string, height uint64, tipHash 
 		uint64(len(i.snapshot.BlockHashes)) == height+1 &&
 		len(i.snapshot.BlockHashes) > 0 &&
 		i.snapshot.BlockHashes[len(i.snapshot.BlockHashes)-1] == tipHash
+}
+
+// exchangeSnapshotChecksum detects accidental corruption and incomplete writes.
+// It is not authentication against a local attacker who can rewrite both data and checksum.
+func exchangeSnapshotChecksum(snapshot exchangeIndexSnapshot) string {
+	snapshot.Checksum = ""
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 func (i *ExchangeIndexer) persist(snapshot exchangeIndexSnapshot) error {
