@@ -3,7 +3,6 @@ package institutional
 import (
 	"bytes"
 	"context"
-	"strings"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -29,12 +28,12 @@ var ErrISO20022 = errors.New("ISO 20022 message validation failed")
 
 type ISO20022Profile struct {
 	MessageDefinitionID string
-	BusinessService      string
-	SettlementMethod     string
-	SettlementDate       string
-	ChargeBearer         string
-	Currency             string
-	CurrencyExponent     int
+	BusinessService     string
+	SettlementMethod    string
+	SettlementDate      string
+	ChargeBearer        string
+	Currency            string
+	CurrencyExponent    int
 }
 
 type ISO20022Party struct {
@@ -73,26 +72,26 @@ type isoHeaderParty struct {
 }
 
 type isoHeader struct {
-	XMLName      xml.Name `xml:"AppHdr"`
-	XMLNS        string   `xml:"xmlns,attr"`
-	From         struct {
+	XMLName xml.Name `xml:"AppHdr"`
+	XMLNS   string   `xml:"xmlns,attr"`
+	From    struct {
 		FI struct {
 			ID struct {
 				BICFI string `xml:"BICFI"`
 			} `xml:"FinInstnId"`
 		} `xml:"FIId"`
 	} `xml:"Fr"`
-	To           struct {
+	To struct {
 		FI struct {
 			ID struct {
 				BICFI string `xml:"BICFI"`
 			} `xml:"FinInstnId"`
 		} `xml:"FIId"`
 	} `xml:"To"`
-	BusinessID   string `xml:"BizMsgIdr"`
-	MessageID    string `xml:"MsgDefIdr"`
-	BusinessSvc  string `xml:"BizSvc,omitempty"`
-	CreatedAt    string `xml:"CreDt"`
+	BusinessID  string `xml:"BizMsgIdr"`
+	MessageID   string `xml:"MsgDefIdr"`
+	BusinessSvc string `xml:"BizSvc,omitempty"`
+	CreatedAt   string `xml:"CreDt"`
 }
 
 type isoAmount struct {
@@ -124,25 +123,25 @@ type isoPacs008Transaction struct {
 		EndToEndID    string `xml:"EndToEndId"`
 		TransactionID string `xml:"TxId"`
 	} `xml:"PmtId"`
-	Amount       isoAmount `xml:"IntrBkSttlmAmt"`
-	SettleDate   string    `xml:"IntrBkSttlmDt"`
-	ChargeBearer string    `xml:"ChrgBr"`
-	Debtor       isoParty  `xml:"Dbtr"`
-	DebtorAcct   isoAccount `xml:"DbtrAcct"`
-	DebtorAgent  isoAgent  `xml:"DbtrAgt"`
-	CreditorAgent isoAgent `xml:"CdtrAgt"`
-	Creditor     isoParty  `xml:"Cdtr"`
-	CreditorAcct isoAccount `xml:"CdtrAcct"`
+	Amount        isoAmount  `xml:"IntrBkSttlmAmt"`
+	SettleDate    string     `xml:"IntrBkSttlmDt"`
+	ChargeBearer  string     `xml:"ChrgBr"`
+	Debtor        isoParty   `xml:"Dbtr"`
+	DebtorAcct    isoAccount `xml:"DbtrAcct"`
+	DebtorAgent   isoAgent   `xml:"DbtrAgt"`
+	CreditorAgent isoAgent   `xml:"CdtrAgt"`
+	Creditor      isoParty   `xml:"Cdtr"`
+	CreditorAcct  isoAccount `xml:"CdtrAcct"`
 }
 
 type isoPacs008Document struct {
-	XMLName xml.Name `xml:"Document"`
-	XMLNS   string   `xml:"xmlns,attr"`
+	XMLName  xml.Name `xml:"Document"`
+	XMLNS    string   `xml:"xmlns,attr"`
 	Transfer struct {
 		GroupHeader struct {
-			MessageID string `xml:"MsgId"`
-			CreatedAt string `xml:"CreDtTm"`
-			Count     string `xml:"NbOfTxs"`
+			MessageID  string `xml:"MsgId"`
+			CreatedAt  string `xml:"CreDtTm"`
+			Count      string `xml:"NbOfTxs"`
 			Settlement struct {
 				Method string `xml:"SttlmMtd"`
 			} `xml:"SttlmInf"`
@@ -169,11 +168,17 @@ func validateISOHeader(header ISO20022Header, expectedDefinition string) error {
 }
 
 func validBICFI(value string) bool {
-	if len(value) != 8 && len(value) != 11 { return false }
+	if len(value) != 8 && len(value) != 11 {
+		return false
+	}
 	for i, r := range value {
 		if i < 6 {
-			if r < 'A' || r > 'Z' { return false }
-		} else if !(r >= 'A' && r <= 'Z') && !(r >= '0' && r <= '9') { return false }
+			if r < 'A' || r > 'Z' {
+				return false
+			}
+		} else if !(r >= 'A' && r <= 'Z') && !(r >= '0' && r <= '9') {
+			return false
+		}
 	}
 	return true
 }
@@ -200,19 +205,29 @@ func validISOProfile(profile ISO20022Profile, definition string) error {
 }
 
 func validSettlementMethod(value string) bool {
-	switch value { case "INDA", "INGA", "COVE", "CLRG": return true }
+	switch value {
+	case "INDA", "INGA", "COVE", "CLRG":
+		return true
+	}
 	return false
 }
 
 func validChargeBearer(value string) bool {
-	switch value { case "SLEV", "SHAR", "DEBT", "CRED": return true }
+	switch value {
+	case "SLEV", "SHAR", "DEBT", "CRED":
+		return true
+	}
 	return false
 }
 
 func formatISOAmount(minor int64, exponent int) string {
-	if exponent == 0 { return strconv.FormatInt(minor, 10) }
+	if exponent == 0 {
+		return strconv.FormatInt(minor, 10)
+	}
 	divisor := int64(1)
-	for i := 0; i < exponent; i++ { divisor *= 10 }
+	for i := 0; i < exponent; i++ {
+		divisor *= 10
+	}
 	whole, fraction := minor/divisor, minor%divisor
 	return fmt.Sprintf("%d.%0*d", whole, exponent, fraction)
 }
@@ -224,7 +239,9 @@ func setAccount(account *isoAccount, id string) {
 func setAgent(agent *isoAgent, bic string) { agent.FinancialInstitution.BICFI = bic }
 
 func buildISOHeader(header ISO20022Header) ([]byte, error) {
-	if err := validateISOHeader(header, header.DefinitionID); err != nil { return nil, err }
+	if err := validateISOHeader(header, header.DefinitionID); err != nil {
+		return nil, err
+	}
 	var h isoHeader
 	h.XMLNS = isoHeadNamespace
 	h.From.FI.ID.BICFI = header.FromBIC
@@ -236,23 +253,41 @@ func buildISOHeader(header ISO20022Header) ([]byte, error) {
 
 func marshalISO(value any) ([]byte, error) {
 	body, err := xml.MarshalIndent(value, "", "  ")
-	if err != nil { return nil, fmt.Errorf("%w: XML encode: %v", ErrISO20022, err) }
+	if err != nil {
+		return nil, fmt.Errorf("%w: XML encode: %v", ErrISO20022, err)
+	}
 	return append([]byte(xml.Header), body...), nil
 }
 
 // BuildPacs00800108 returns the BAH and Document as separate ISO 20022 XML
 // payloads. Account/name data is resolved off-chain and never placed on-chain.
 func BuildPacs00800108(ctx context.Context, request PaymentRequest, profile ISO20022Profile, header ISO20022Header, resolver ISO20022PartyResolver, validator ISO20022SchemaValidator) (ISO20022Message, error) {
-	if ctx == nil || resolver == nil || validator == nil { return ISO20022Message{}, fmt.Errorf("%w: context, resolver and participant XSD validator are required", ErrISO20022) }
-	if err := request.validateFields(); err != nil { return ISO20022Message{}, err }
-	if request.Currency != profile.Currency || request.AmountMinor <= 0 { return ISO20022Message{}, ErrISO20022 }
-	if err := validISOProfile(profile, ISO20022Pacs00800108); err != nil { return ISO20022Message{}, err }
-	if err := validateISOHeader(header, ISO20022Pacs00800108); err != nil { return ISO20022Message{}, err }
-	if header.BusinessID != request.IdempotencyKey || header.FromBIC == header.ToBIC { return ISO20022Message{}, fmt.Errorf("%w: BAH identity does not match payment instruction", ErrISO20022) }
+	if ctx == nil || resolver == nil || validator == nil {
+		return ISO20022Message{}, fmt.Errorf("%w: context, resolver and participant XSD validator are required", ErrISO20022)
+	}
+	if err := request.validateFields(); err != nil {
+		return ISO20022Message{}, err
+	}
+	if request.Currency != profile.Currency || request.AmountMinor <= 0 {
+		return ISO20022Message{}, ErrISO20022
+	}
+	if err := validISOProfile(profile, ISO20022Pacs00800108); err != nil {
+		return ISO20022Message{}, err
+	}
+	if err := validateISOHeader(header, ISO20022Pacs00800108); err != nil {
+		return ISO20022Message{}, err
+	}
+	if header.BusinessID != request.IdempotencyKey || header.FromBIC == header.ToBIC {
+		return ISO20022Message{}, fmt.Errorf("%w: BAH identity does not match payment instruction", ErrISO20022)
+	}
 	debtor, err := resolver.ResolveISO20022Party(ctx, request.DebtorToken)
-	if err != nil { return ISO20022Message{}, fmt.Errorf("%w: debtor party resolution: %v", ErrISO20022, err) }
+	if err != nil {
+		return ISO20022Message{}, fmt.Errorf("%w: debtor party resolution: %v", ErrISO20022, err)
+	}
 	creditor, err := resolver.ResolveISO20022Party(ctx, request.CreditorToken)
-	if err != nil { return ISO20022Message{}, fmt.Errorf("%w: creditor party resolution: %v", ErrISO20022, err) }
+	if err != nil {
+		return ISO20022Message{}, fmt.Errorf("%w: creditor party resolution: %v", ErrISO20022, err)
+	}
 	for label, party := range map[string]ISO20022Party{"debtor": debtor, "creditor": creditor} {
 		if strings.TrimSpace(party.Name) == "" || len(party.Name) > 70 ||
 			strings.TrimSpace(party.AccountID) == "" || len(party.AccountID) > 34 || !validBICFI(party.AgentBICFI) {
@@ -275,35 +310,53 @@ func BuildPacs00800108(ctx context.Context, request PaymentRequest, profile ISO2
 	setAgent(&tx.DebtorAgent, debtor.AgentBICFI)
 	setAgent(&tx.CreditorAgent, creditor.AgentBICFI)
 	doc.Transfer.Transactions = []isoPacs008Transaction{tx}
-	bah, err := buildISOHeader(header); if err != nil { return ISO20022Message{}, err }
-	document, err := marshalISO(doc); if err != nil { return ISO20022Message{}, err }
-	if err := validator.Validate(ctx, ISO20022Head00100102, bah); err != nil { return ISO20022Message{}, fmt.Errorf("%w: BAH XSD: %v", ErrISO20022, err) }
-	if err := validator.Validate(ctx, ISO20022Pacs00800108, document); err != nil { return ISO20022Message{}, fmt.Errorf("%w: pacs.008 XSD: %v", ErrISO20022, err) }
+	bah, err := buildISOHeader(header)
+	if err != nil {
+		return ISO20022Message{}, err
+	}
+	document, err := marshalISO(doc)
+	if err != nil {
+		return ISO20022Message{}, err
+	}
+	if err := validator.Validate(ctx, ISO20022Head00100102, bah); err != nil {
+		return ISO20022Message{}, fmt.Errorf("%w: BAH XSD: %v", ErrISO20022, err)
+	}
+	if err := validator.Validate(ctx, ISO20022Pacs00800108, document); err != nil {
+		return ISO20022Message{}, fmt.Errorf("%w: pacs.008 XSD: %v", ErrISO20022, err)
+	}
 	return ISO20022Message{BusinessApplicationHeader: bah, Document: document}, nil
 }
 
 type ISO20022Status struct {
-	OriginalMessageID string
+	OriginalMessageID           string
 	OriginalMessageDefinitionID string
-	OriginalInstructionID string
-	OriginalEndToEndID string
-	OriginalTransactionID string
-	TransactionStatus string
-	ReasonCode string
+	OriginalInstructionID       string
+	OriginalEndToEndID          string
+	OriginalTransactionID       string
+	TransactionStatus           string
+	ReasonCode                  string
 }
 
 type isoPacs002Document struct {
-	XMLName xml.Name `xml:"Document"`
-	XMLNS string `xml:"xmlns,attr"`
+	XMLName      xml.Name `xml:"Document"`
+	XMLNS        string   `xml:"xmlns,attr"`
 	StatusReport struct {
-		GroupHeader struct { MessageID string `xml:"MsgId"`; CreatedAt string `xml:"CreDtTm"` } `xml:"GrpHdr"`
-		OriginalGroup struct { MessageID string `xml:"OrgnlMsgId"`; DefinitionID string `xml:"OrgnlMsgNmId"` } `xml:"OrgnlGrpInfAndSts"`
+		GroupHeader struct {
+			MessageID string `xml:"MsgId"`
+			CreatedAt string `xml:"CreDtTm"`
+		} `xml:"GrpHdr"`
+		OriginalGroup struct {
+			MessageID    string `xml:"OrgnlMsgId"`
+			DefinitionID string `xml:"OrgnlMsgNmId"`
+		} `xml:"OrgnlGrpInfAndSts"`
 		Transactions []struct {
 			OriginalInstructionID string `xml:"OrgnlInstrId"`
-			OriginalEndToEndID string `xml:"OrgnlEndToEndId"`
+			OriginalEndToEndID    string `xml:"OrgnlEndToEndId"`
 			OriginalTransactionID string `xml:"OrgnlTxId"`
-			Status string `xml:"TxSts"`
-			Reason struct { Code string `xml:"Cd"` } `xml:"StsRsnInf>Rsn"`
+			Status                string `xml:"TxSts"`
+			Reason                struct {
+				Code string `xml:"Cd"`
+			} `xml:"StsRsnInf>Rsn"`
 		} `xml:"TxInfAndSts"`
 	} `xml:"FIToFIPmtStsRpt"`
 }
@@ -312,21 +365,31 @@ type isoPacs002Document struct {
 // DTD/directives and trailing documents are rejected; the participant XSD
 // validator must enforce the exact published schema/profile before parsing.
 func ParsePacs00200110(ctx context.Context, data []byte, validator ISO20022SchemaValidator) (ISO20022Status, error) {
-	if ctx == nil || validator == nil || len(data) == 0 || len(data) > 1<<20 { return ISO20022Status{}, ErrISO20022 }
+	if ctx == nil || validator == nil || len(data) == 0 || len(data) > 1<<20 {
+		return ISO20022Status{}, ErrISO20022
+	}
 	upperXML := strings.ToUpper(string(data))
 	if strings.Contains(upperXML, "<!DOCTYPE") || strings.Contains(upperXML, "<!ENTITY") {
 		return ISO20022Status{}, ErrISO20022
 	}
-	if err := validator.Validate(ctx, ISO20022Pacs00200110, data); err != nil { return ISO20022Status{}, fmt.Errorf("%w: pacs.002 XSD: %v", ErrISO20022, err) }
+	if err := validator.Validate(ctx, ISO20022Pacs00200110, data); err != nil {
+		return ISO20022Status{}, fmt.Errorf("%w: pacs.002 XSD: %v", ErrISO20022, err)
+	}
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	decoder.Strict = true
 	decoder.Entity = map[string]string{}
 	var doc isoPacs002Document
-	if err := decoder.Decode(&doc); err != nil { return ISO20022Status{}, fmt.Errorf("%w: parse pacs.002: %v", ErrISO20022, err) }
+	if err := decoder.Decode(&doc); err != nil {
+		return ISO20022Status{}, fmt.Errorf("%w: parse pacs.002: %v", ErrISO20022, err)
+	}
 	for {
 		token, err := decoder.Token()
-		if err == io.EOF { break }
-		if err != nil { return ISO20022Status{}, ErrISO20022 }
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return ISO20022Status{}, ErrISO20022
+		}
 		switch token.(type) {
 		case xml.Directive, xml.StartElement, xml.EndElement:
 			return ISO20022Status{}, ErrISO20022
@@ -334,20 +397,28 @@ func ParsePacs00200110(ctx context.Context, data []byte, validator ISO20022Schem
 			// Only whitespace is permitted after the document element.
 		}
 	}
-	if doc.XMLName.Space != isoPacs002Namespace || len(doc.StatusReport.Transactions) != 1 { return ISO20022Status{}, ErrISO20022 }
+	if doc.XMLName.Space != isoPacs002Namespace || len(doc.StatusReport.Transactions) != 1 {
+		return ISO20022Status{}, ErrISO20022
+	}
 	tx := doc.StatusReport.Transactions[0]
-	switch tx.Status { case "ACTC", "ACCP", "ACSP", "ACSC", "ACCC", "RJCT", "PDNG": default: return ISO20022Status{}, fmt.Errorf("%w: unsupported transaction status", ErrISO20022) }
+	switch tx.Status {
+	case "ACTC", "ACCP", "ACSP", "ACSC", "ACCC", "RJCT", "PDNG":
+	default:
+		return ISO20022Status{}, fmt.Errorf("%w: unsupported transaction status", ErrISO20022)
+	}
 	if !validToken(doc.StatusReport.OriginalGroup.MessageID, 35) ||
 		doc.StatusReport.OriginalGroup.DefinitionID == "" ||
-		!validToken(tx.OriginalEndToEndID, 35) { return ISO20022Status{}, ErrISO20022 }
+		!validToken(tx.OriginalEndToEndID, 35) {
+		return ISO20022Status{}, ErrISO20022
+	}
 	return ISO20022Status{
-		OriginalMessageID: doc.StatusReport.OriginalGroup.MessageID,
+		OriginalMessageID:           doc.StatusReport.OriginalGroup.MessageID,
 		OriginalMessageDefinitionID: doc.StatusReport.OriginalGroup.DefinitionID,
-		OriginalInstructionID: tx.OriginalInstructionID,
-		OriginalEndToEndID: tx.OriginalEndToEndID,
-		OriginalTransactionID: tx.OriginalTransactionID,
-		TransactionStatus: tx.Status,
-		ReasonCode: tx.Reason.Code,
+		OriginalInstructionID:       tx.OriginalInstructionID,
+		OriginalEndToEndID:          tx.OriginalEndToEndID,
+		OriginalTransactionID:       tx.OriginalTransactionID,
+		TransactionStatus:           tx.Status,
+		ReasonCode:                  tx.Reason.Code,
 	}, nil
 }
 
@@ -364,28 +435,30 @@ type ISO20022Return struct {
 }
 
 type isoPacs004Transaction struct {
-	ReturnID string `xml:"RtrId"`
+	ReturnID      string `xml:"RtrId"`
 	OriginalGroup struct {
-		MessageID string `xml:"OrgnlMsgId"`
+		MessageID    string `xml:"OrgnlMsgId"`
 		DefinitionID string `xml:"OrgnlMsgNmId"`
 	} `xml:"OrgnlGrpInf"`
 	OriginalTransaction struct {
 		OriginalInstructionID string `xml:"OrgnlInstrId,omitempty"`
-		OriginalEndToEndID string `xml:"OrgnlEndToEndId"`
+		OriginalEndToEndID    string `xml:"OrgnlEndToEndId"`
 		OriginalTransactionID string `xml:"OrgnlTxId,omitempty"`
 	} `xml:"OrgnlTx"`
 	Amount isoAmount `xml:"RtrdIntrBkSttlmAmt"`
-	Reason struct { Code string `xml:"RtrRsnInf>Rsn>Cd"` } `xml:"RtrRsnInf"`
+	Reason struct {
+		Code string `xml:"RtrRsnInf>Rsn>Cd"`
+	} `xml:"RtrRsnInf"`
 }
 
 type isoPacs004Document struct {
 	XMLName xml.Name `xml:"Document"`
-	XMLNS string `xml:"xmlns,attr"`
-	Return struct {
+	XMLNS   string   `xml:"xmlns,attr"`
+	Return  struct {
 		GroupHeader struct {
 			MessageID string `xml:"MsgId"`
 			CreatedAt string `xml:"CreDtTm"`
-			Count string `xml:"NbOfTxs"`
+			Count     string `xml:"NbOfTxs"`
 		} `xml:"GrpHdr"`
 		Transactions []isoPacs004Transaction `xml:"TxInf"`
 	} `xml:"PmtRtr"`
@@ -434,9 +507,13 @@ func BuildPacs00400109(ctx context.Context, paymentReturn ISO20022Return, profil
 	tx.Reason.Code = paymentReturn.ReasonCode
 	doc.Return.Transactions = append(doc.Return.Transactions, tx)
 	bah, err := buildISOHeader(header)
-	if err != nil { return ISO20022Message{}, err }
+	if err != nil {
+		return ISO20022Message{}, err
+	}
 	document, err := marshalISO(doc)
-	if err != nil { return ISO20022Message{}, err }
+	if err != nil {
+		return ISO20022Message{}, err
+	}
 	if err := validator.Validate(ctx, ISO20022Head00100102, bah); err != nil {
 		return ISO20022Message{}, fmt.Errorf("%w: BAH XSD: %v", ErrISO20022, err)
 	}
