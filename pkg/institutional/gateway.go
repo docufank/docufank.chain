@@ -70,9 +70,13 @@ func (g *InstitutionalGateway) authorize(
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	record, err := g.registry.Authorize(
-		request.ParticipantID, request.Rail, request.Currency, ParticipantSandbox,
-	)
+	var record ParticipantRecord
+	var err error
+	if action == ActionPaymentStatusRead || action == ActionReconciliationRead {
+		record, err = g.registry.AuthorizeRail(request.ParticipantID, request.Rail, ParticipantSandbox)
+	} else {
+		record, err = g.registry.Authorize(request.ParticipantID, request.Rail, request.Currency, ParticipantSandbox)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -114,11 +118,6 @@ func (g *InstitutionalGateway) Submit(
 		return RailSubmission{}, err
 	}
 	digestHex := fmt.Sprintf("%x", digest[:])
-	adapter, err := g.authorize(ctx, identity, request, ActionPaymentSubmit)
-	if err != nil {
-		return RailSubmission{}, err
-	}
-
 	existing, getErr := g.idempotency.Get(request.ParticipantID, request.IdempotencyKey)
 	if getErr == nil {
 		if existing.DigestHex != digestHex || existing.Rail != request.Rail {
@@ -138,6 +137,10 @@ func (g *InstitutionalGateway) Submit(
 	}
 	if !errors.Is(getErr, ErrIdempotencyNotFound) {
 		return RailSubmission{}, getErr
+	}
+	adapter, err := g.authorize(ctx, identity, request, ActionPaymentSubmit)
+	if err != nil {
+		return RailSubmission{}, err
 	}
 
 	var submission RailSubmission
