@@ -154,8 +154,9 @@ func (m *InstitutionalKeyManager) changeState(ctx context.Context, keyID string,
 	}
 	if next == KeyRevoked {
 		metadata.RevokedAt = now
-		m.Registry.revoke(keyID)
 	}
+	// Retired and revoked keys must both stop authorizing new signatures.
+	m.Registry.revoke(keyID)
 	m.keys[keyID] = metadata
 	return nil
 }
