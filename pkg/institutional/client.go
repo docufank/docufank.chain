@@ -106,6 +106,16 @@ func NewProductionClient() (*Client, error) {
 }
 
 func (r PaymentRequest) Validate(now time.Time) error {
+	if err := r.validateFields(); err != nil {
+		return err
+	}
+	if r.ExpiresAt.IsZero() || !r.ExpiresAt.After(now) {
+		return fmt.Errorf("%w: request is expired or has no expiry", ErrInvalidRequest)
+	}
+	return nil
+}
+
+func (r PaymentRequest) validateFields() error {
 	if r.Version != SDKVersion {
 		return fmt.Errorf("%w: unsupported version", ErrInvalidRequest)
 	}
@@ -116,17 +126,26 @@ func (r PaymentRequest) Validate(now time.Time) error {
 		!validToken(r.DebtorToken, 128) || !validToken(r.CreditorToken, 128) {
 		return fmt.Errorf("%w: invalid identifier or opaque party token", ErrInvalidRequest)
 	}
-	if r.AmountMinor <= 0 || len(r.Currency) != 3 || r.Currency != strings.ToUpper(r.Currency) {
+	if r.AmountMinor <= 0 || !validCurrency(r.Currency) {
 		return fmt.Errorf("%w: amount must be positive and currency a three-letter uppercase code", ErrInvalidRequest)
 	}
 	payload, err := hex.DecodeString(r.PayloadSHA256)
 	if err != nil || len(payload) != sha256.Size {
 		return fmt.Errorf("%w: payload commitment must be a SHA-256 hex digest", ErrInvalidRequest)
 	}
-	if r.ExpiresAt.IsZero() || !r.ExpiresAt.After(now) {
-		return fmt.Errorf("%w: request is expired or has no expiry", ErrInvalidRequest)
-	}
 	return nil
+}
+
+func validCurrency(value string) bool {
+	if len(value) != 3 {
+		return false
+	}
+	for _, r := range value {
+		if r < 'A' || r > 'Z' {
+			return false
+		}
+	}
+	return true
 }
 
 func validToken(value string, max int) bool {
@@ -145,17 +164,10 @@ func validToken(value string, max int) bool {
 // Digest uses a versioned domain separator and length-prefixed fields. It
 // avoids relying on map ordering or a generic JSON canonicalization scheme.
 func (r PaymentRequest) Digest() ([32]byte, error) {
-	if err := r.Validate(time.Time{}); err != nil && !errors.Is(err, ErrInvalidRequest) {
+	if err := r.validateFields(); err != nil {
 		return [32]byte{}, err
 	}
-	if r.Version != SDKVersion || (r.Rail != RailBIFAST && r.Rail != RailBIRTGS && r.Rail != RailISO20022) ||
-		!validToken(r.IdempotencyKey, 35) || !validToken(r.ParticipantID, 64) ||
-		!validToken(r.DebtorToken, 128) || !validToken(r.CreditorToken, 128) ||
-		r.AmountMinor <= 0 || len(r.Currency) != 3 || r.Currency != strings.ToUpper(r.Currency) {
-		return [32]byte{}, ErrInvalidRequest
-	}
-	payload, err := hex.DecodeString(r.PayloadSHA256)
-	if err != nil || len(payload) != sha256.Size || r.ExpiresAt.IsZero() {
+	if r.ExpiresAt.IsZero() {
 		return [32]byte{}, ErrInvalidRequest
 	}
 
@@ -171,8 +183,9 @@ func (r PaymentRequest) Digest() ([32]byte, error) {
 	buf = appendString(buf, r.DebtorToken)
 	buf = appendString(buf, r.CreditorToken)
 	buf = append(buf, payload...)
-	var expiry [8]byte
-	binary.BigEndian.PutUint64(expiry[:], uint64(r.ExpiresAt.UTC().Unix()))
+	var expiry [12]byte
+	binary.BigEndian.PutUint64(expiry[:8], uint64(r.ExpiresAt.UTC().Unix()))
+	binary.BigEndian.PutUint32(expiry[8:], uint32(r.ExpiresAt.UTC().Nanosecond()))
 	buf = append(buf, expiry[:]...)
 	return sha256.Sum256(buf), nil
 }
