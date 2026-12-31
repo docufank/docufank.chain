@@ -18,13 +18,13 @@ import (
 )
 
 const (
-	auditBackupVersion   = 1
+	auditBackupVersion  = 1
 	maxAuditBackupBytes = 96 << 20
 )
 
 var (
 	ErrAuditBackupInvalid = errors.New("invalid or untrusted audit backup")
-	ErrAuditBackupExists = errors.New("audit backup destination already exists")
+	ErrAuditBackupExists  = errors.New("audit backup destination already exists")
 )
 
 type auditBackupPayload struct {
