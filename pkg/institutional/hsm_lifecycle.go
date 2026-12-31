@@ -269,7 +269,7 @@ func (m *KeyLifecycleManager) ProvisionKey(
 		At: now, OperationID: operationID, ParticipantID: participantID,
 		KeyID: keyID, Algorithm: algorithm, To: KeyStatePending,
 		DigestSHA256: hex.EncodeToString(digest[:]),
-		ApproverIDs: [2]string{approvals[0].ApproverID, approvals[1].ApproverID},
+		ApproverIDs:  [2]string{approvals[0].ApproverID, approvals[1].ApproverID},
 	}
 	if _, err := m.store.Commit(ctx, version, next, event); err != nil {
 		return InstitutionalKeyRecord{}, fmt.Errorf("%w: %v", ErrOrphanedHSMKey, err)
@@ -328,7 +328,7 @@ func (m *KeyLifecycleManager) TransitionKey(
 		At: now, OperationID: operationID, ParticipantID: participantID,
 		KeyID: keyID, Algorithm: current.Algorithm, From: current.State, To: target,
 		DigestSHA256: hex.EncodeToString(digest[:]),
-		ApproverIDs: [2]string{approvals[0].ApproverID, approvals[1].ApproverID},
+		ApproverIDs:  [2]string{approvals[0].ApproverID, approvals[1].ApproverID},
 	}
 	if target != KeyStateActive {
 		if err := m.hsm.SetKeyEnabled(ctx, keyID, current.Algorithm, false); err != nil {
