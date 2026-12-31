@@ -43,12 +43,12 @@ type ReconciliationReport struct {
 }
 
 type SandboxAdapter struct {
-	mu       sync.Mutex
-	rail     Rail
-	config   Config
-	schnorr  SchnorrVerifier
-	bls      BLSVerifierAPI
-	next     SandboxOutcome
+	mu        sync.Mutex
+	rail      Rail
+	config    Config
+	schnorr   SchnorrVerifier
+	bls       BLSVerifierAPI
+	next      SandboxOutcome
 	sequence  uint64
 	storePath string
 	byKey     map[string]sandboxPayment
