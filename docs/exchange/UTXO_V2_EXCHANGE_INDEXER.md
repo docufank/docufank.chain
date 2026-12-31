@@ -47,15 +47,30 @@ are discarded rather than reported as confirmed.
    relying only on request-triggered synchronization.
 2. Add a database-backed or append-only journal index for large-chain
    incremental updates and bounded reorg rollback.
-3. Add integration fixtures containing ordinary spends, multiple outputs,
-   same-block spends where consensus permits them, and competing-chain reorgs.
-4. Add corruption recovery, concurrent process locking, backup/restore, and
-   index rebuild observability.
-5. Put the API behind TLS/mTLS, request/concurrency limits, firewall rules,
+3. The test suite now exercises a competing-chain reorganization containing
+   signed ordinary UTXO spends and verifies stale transaction/output removal.
+4. The test suite now exercises recovery from a corrupt persisted snapshot.
+   Concurrent process locking, backup/restore, and rebuild observability remain
+   deployment work.
+5. A 1,000-block rebuild benchmark is provided:
+
+   `go test ./internal/p2p_utxo -run '^
+
+The benchmark fixture builds a 1,000-block chain and measures full index
+rebuild including JSON persistence. It is intentionally excluded from normal
+CI test execution because benchmark results are hardware-dependent.
+
+The current implementation is a step toward exchange integration, not proof
+of production throughput or exchange readiness. No withdrawal or founder
+wallet access is exposed.
+ -bench BenchmarkExchangeIndexerRebuildLargeChain -benchmem`
+
+   This is a reproducible local benchmark harness, not a published capacity
+   result. Run it on the target deployment hardware and record Go version,
+   CPU, RAM, storage type, ns/op, B/op, and allocs/op before setting limits.
+6. Put the API behind TLS/mTLS, request/concurrency limits, firewall rules,
    and a private gateway. The handler itself does not implement those
    deployment controls.
-6. Benchmark index rebuild and query latency on a representative testnet
-   dataset before publishing capacity claims.
 
 The current implementation is a step toward exchange integration, not proof
 of production throughput or exchange readiness. No withdrawal or founder
