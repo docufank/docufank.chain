@@ -104,7 +104,13 @@ func validateBICFI(value string) bool {
 	if len(value) != 8 && len(value) != 11 {
 		return false
 	}
-	for _, r := range value {
+	for i, r := range value {
+		if i < 6 {
+			if r < 'A' || r > 'Z' {
+				return false
+			}
+			continue
+		}
 		if !(r >= 'A' && r <= 'Z') && !(r >= '0' && r <= '9') {
 			return false
 		}
