@@ -3,6 +3,7 @@ package institutional
 import (
 	"bytes"
 	"context"
+	"strings"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -187,6 +188,11 @@ func validISOProfile(profile ISO20022Profile, definition string) error {
 	if len(profile.Currency) != 3 {
 		return fmt.Errorf("%w: invalid currency", ErrISO20022)
 	}
+	for _, r := range profile.Currency {
+		if r < 'A' || r > 'Z' {
+			return fmt.Errorf("%w: currency must be uppercase ISO code", ErrISO20022)
+		}
+	}
 	if _, err := time.Parse("2006-01-02", profile.SettlementDate); err != nil {
 		return fmt.Errorf("%w: settlement date must be explicit", ErrISO20022)
 	}
@@ -307,6 +313,10 @@ type isoPacs002Document struct {
 // validator must enforce the exact published schema/profile before parsing.
 func ParsePacs00200110(ctx context.Context, data []byte, validator ISO20022SchemaValidator) (ISO20022Status, error) {
 	if ctx == nil || validator == nil || len(data) == 0 || len(data) > 1<<20 { return ISO20022Status{}, ErrISO20022 }
+	upperXML := strings.ToUpper(string(data))
+	if strings.Contains(upperXML, "<!DOCTYPE") || strings.Contains(upperXML, "<!ENTITY") {
+		return ISO20022Status{}, ErrISO20022
+	}
 	if err := validator.Validate(ctx, ISO20022Pacs00200110, data); err != nil { return ISO20022Status{}, fmt.Errorf("%w: pacs.002 XSD: %v", ErrISO20022, err) }
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	decoder.Strict = true
@@ -317,7 +327,12 @@ func ParsePacs00200110(ctx context.Context, data []byte, validator ISO20022Schem
 		token, err := decoder.Token()
 		if err == io.EOF { break }
 		if err != nil { return ISO20022Status{}, ErrISO20022 }
-		switch token.(type) { case xml.Directive: return ISO20022Status{}, ErrISO20022 }
+		switch token.(type) {
+		case xml.Directive, xml.StartElement, xml.EndElement:
+			return ISO20022Status{}, ErrISO20022
+		case xml.CharData:
+			// Only whitespace is permitted after the document element.
+		}
 	}
 	if doc.XMLName.Space != isoPacs002Namespace || len(doc.StatusReport.Transactions) != 1 { return ISO20022Status{}, ErrISO20022 }
 	tx := doc.StatusReport.Transactions[0]
