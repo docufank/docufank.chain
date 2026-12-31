@@ -13,9 +13,9 @@ const (
 )
 
 type KeyRecord struct {
-	ID                       string
-	Scheme                   string
-	PublicKey                []byte
+	ID                        string
+	Scheme                    string
+	PublicKey                 []byte
 	ProofOfPossessionVerified bool
 }
 
