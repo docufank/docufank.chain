@@ -37,14 +37,14 @@ func (s testAuditSigner) SignAudit(ctx context.Context, message []byte) ([]byte,
 
 func auditTestEvent(requestID string) AuditEvent {
 	return AuditEvent{
-		At:                time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC),
-		ParticipantID:     "bank-a",
-		ServiceID:         "payment-api",
-		Rail:              RailBIFAST,
-		Action:            ActionPaymentSubmit,
-		RequestID:         requestID,
-		Allowed:           true,
-		ReasonCode:        "exact_grant",
+		At:            time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC),
+		ParticipantID: "bank-a",
+		ServiceID:     "payment-api",
+		Rail:          RailBIFAST,
+		Action:        ActionPaymentSubmit,
+		RequestID:     requestID,
+		Allowed:       true,
+		ReasonCode:    "exact_grant",
 	}
 }
 
