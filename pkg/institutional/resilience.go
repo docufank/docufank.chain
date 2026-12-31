@@ -12,6 +12,7 @@ var (
 	ErrCircuitOpen       = errors.New("institution rail circuit breaker is open")
 	ErrRateLimitExceeded = errors.New("institution rail rate limit exceeded")
 	ErrBulkheadFull      = errors.New("institution rail concurrency limit reached")
+	ErrResilienceCapacity = errors.New("institution resilience scope capacity reached")
 )
 
 type CircuitState uint8
@@ -28,11 +29,13 @@ type ResilienceConfig struct {
 	RequestsPerSecond float64
 	Burst             int
 	MaxConcurrent     int
+	MaxScopes         int
+	MaxScopes         int
 }
 
 func (c ResilienceConfig) validate() error {
 	if c.FailureThreshold < 1 || c.OpenDuration <= 0 ||
-		c.RequestsPerSecond <= 0 || c.Burst < 1 || c.MaxConcurrent < 1 {
+		c.RequestsPerSecond <= 0 || c.Burst < 1 || c.MaxConcurrent < 1 || c.MaxScopes < 1 {
 		return errors.New("invalid institutional resilience configuration")
 	}
 	return nil
@@ -47,6 +50,7 @@ type CircuitBreaker struct {
 	openedAt         time.Time
 	halfOpenInFlight bool
 	now              func() time.Time
+	epoch            uint64
 }
 
 func NewCircuitBreaker(threshold int, openDuration time.Duration) (*CircuitBreaker, error) {
@@ -70,6 +74,7 @@ func (b *CircuitBreaker) refreshLocked() {
 	if b.state == CircuitOpen && !b.now().Before(b.openedAt.Add(b.openDuration)) {
 		b.state = CircuitHalfOpen
 		b.halfOpenInFlight = false
+		b.epoch++
 	}
 }
 
@@ -87,6 +92,7 @@ func (b *CircuitBreaker) Do(ctx context.Context, operation func(context.Context)
 		return ErrCircuitOpen
 	}
 	halfOpenProbe := b.state == CircuitHalfOpen
+	permitEpoch := b.epoch
 	if halfOpenProbe {
 		if b.halfOpenInFlight {
 			b.mu.Unlock()
@@ -99,10 +105,16 @@ func (b *CircuitBreaker) Do(ctx context.Context, operation func(context.Context)
 	err := operation(ctx)
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.epoch != permitEpoch {
+		return err
+	}
 	if err == nil {
 		b.state = CircuitClosed
 		b.failures = 0
 		b.halfOpenInFlight = false
+		if halfOpenProbe {
+			b.epoch++
+		}
 		return nil
 	}
 	if halfOpenProbe {
@@ -110,6 +122,7 @@ func (b *CircuitBreaker) Do(ctx context.Context, operation func(context.Context)
 		b.openedAt = b.now()
 		b.failures = b.threshold
 		b.halfOpenInFlight = false
+		b.epoch++
 		return err
 	}
 	if b.state == CircuitClosed {
@@ -117,6 +130,7 @@ func (b *CircuitBreaker) Do(ctx context.Context, operation func(context.Context)
 		if b.failures >= b.threshold {
 			b.state = CircuitOpen
 			b.openedAt = b.now()
+			b.epoch++
 		}
 	}
 	return err
@@ -136,44 +150,26 @@ func newTokenBucket(rate float64, burst int) *tokenBucket {
 	return &tokenBucket{rate: rate, burst: float64(burst), tokens: float64(burst), lastFill: now, now: time.Now}
 }
 
-func (b *tokenBucket) Wait(ctx context.Context) error {
-	if b == nil || ctx == nil {
-		return errors.New("rate limiter and context are required")
+func (b *tokenBucket) Allow() bool {
+	if b == nil {
+		return false
 	}
-	for {
-		if err := ctx.Err(); err != nil {
-			return err
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	now := b.now()
+	elapsed := now.Sub(b.lastFill).Seconds()
+	if elapsed > 0 {
+		b.tokens += elapsed * b.rate
+		if b.tokens > b.burst {
+			b.tokens = b.burst
 		}
-		b.mu.Lock()
-		now := b.now()
-		elapsed := now.Sub(b.lastFill).Seconds()
-		if elapsed > 0 {
-			b.tokens += elapsed * b.rate
-			if b.tokens > b.burst {
-				b.tokens = b.burst
-			}
-			b.lastFill = now
-		}
-		if b.tokens >= 1 {
-			b.tokens--
-			b.mu.Unlock()
-			return nil
-		}
-		wait := time.Duration((1 - b.tokens)/b.rate*float64(time.Second))
-		if wait < time.Millisecond {
-			wait = time.Millisecond
-		}
-		b.mu.Unlock()
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			if !timer.Stop() {
-				<-timer.C
-			}
-			return ctx.Err()
-		case <-timer.C:
-		}
+		b.lastFill = now
 	}
+	if b.tokens < 1 {
+		return false
+	}
+	b.tokens--
+	return true
 }
 
 type bulkhead struct {
@@ -229,6 +225,9 @@ func (m *ResilienceManager) scope(participantID string, rail Rail) (*railResilie
 	if existing := m.scopes[key]; existing != nil {
 		return existing, nil
 	}
+	if len(m.scopes) >= m.config.MaxScopes {
+		return nil, ErrResilienceCapacity
+	}
 	breaker, err := NewCircuitBreaker(m.config.FailureThreshold, m.config.OpenDuration)
 	if err != nil {
 		return nil, err
@@ -255,8 +254,8 @@ func (m *ResilienceManager) Execute(ctx context.Context, participantID string, r
 	if err != nil {
 		return err
 	}
-	if err := scope.limiter.Wait(ctx); err != nil {
-		return fmt.Errorf("%w: %v", ErrRateLimitExceeded, err)
+	if !scope.limiter.Allow() {
+		return ErrRateLimitExceeded
 	}
 	return scope.bulkhead.Do(ctx, func(ctx context.Context) error {
 		return scope.breaker.Do(ctx, operation)
