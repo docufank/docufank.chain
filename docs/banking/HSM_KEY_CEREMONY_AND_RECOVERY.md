@@ -146,3 +146,20 @@ contract. CI does not prove a live PostgreSQL outage/recovery drill, database
 replication failover, HSM vendor hardware behavior, native PKCS#11 timeout
 enforcement, or alert delivery. Those require institution-controlled staging
 infrastructure and a selected HSM vendor/model before production acceptance.
+
+
+## Phase 3F — explicit optimistic concurrency guard
+
+The approval transaction now reads the ceremony row version while holding
+`FOR UPDATE` and updates with an explicit `WHERE version = $expected`
+predicate. A zero-row update is treated as a state conflict and the transaction
+is rolled back, including the inserted approval row. This makes the expected
+version visible in the SQL compare-and-swap contract rather than relying only
+on a self-referential version subquery.
+
+The row lock and serializable transaction remain in place: the version predicate
+is an additional invariant, not a replacement for database isolation. The
+existing unit tests validate payload integrity and ceremony serialization; CI
+still does not exercise a real PostgreSQL server or prove multi-node fencing.
+A PostgreSQL-backed integration suite and institution-controlled HA/failover
+drills remain required before production acceptance.
