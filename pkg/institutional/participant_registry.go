@@ -40,19 +40,19 @@ const (
 // ParticipantRecord is public trust metadata only. It must never contain
 // endpoint credentials, private keys, account numbers or customer PII.
 type ParticipantRecord struct {
-	ParticipantID       string                  `json:"participant_id"`
-	TrustDomain         string                  `json:"trust_domain"`
-	Status              ParticipantStatus       `json:"status"`
-	Environment         ParticipantEnvironment  `json:"environment"`
-	AllowedRails        []Rail                  `json:"allowed_rails"`
-	SupportedCurrencies []string                `json:"supported_currencies"`
-	CertificateSHA256   []string                `json:"certificate_sha256"`
+	ParticipantID       string                 `json:"participant_id"`
+	TrustDomain         string                 `json:"trust_domain"`
+	Status              ParticipantStatus      `json:"status"`
+	Environment         ParticipantEnvironment `json:"environment"`
+	AllowedRails        []Rail                 `json:"allowed_rails"`
+	SupportedCurrencies []string               `json:"supported_currencies"`
+	CertificateSHA256   []string               `json:"certificate_sha256"`
 }
 
 type ParticipantRegistryPayload struct {
-	Version     uint64              `json:"version"`
-	IssuedAt    time.Time           `json:"issued_at"`
-	ExpiresAt   time.Time           `json:"expires_at"`
+	Version      uint64              `json:"version"`
+	IssuedAt     time.Time           `json:"issued_at"`
+	ExpiresAt    time.Time           `json:"expires_at"`
 	Participants []ParticipantRecord `json:"participants"`
 }
 
@@ -153,7 +153,8 @@ func validateParticipantRecords(records []ParticipantRecord) error {
 			return errors.New("participant attributes must be sorted")
 		}
 		for j, rail := range record.AllowedRails {
-			if (rail != RailBIFAST && rail != RailBIRTGS && rail != RailOther) || (j > 0 && record.AllowedRails[j-1] == rail) {
+			if (rail != RailBIFAST && rail != RailBIRTGS && rail != RailOther) ||
+				(j > 0 && record.AllowedRails[j-1] == rail) {
 				return errors.New("unsupported or duplicate participant rail")
 			}
 		}
@@ -174,7 +175,8 @@ func validateParticipantRecords(records []ParticipantRecord) error {
 			if len(fingerprint) != 64 || fingerprint != strings.ToLower(fingerprint) {
 				return errors.New("certificate fingerprint must be lowercase SHA-256 hex")
 			}
-			if _, err := hex.DecodeString(fingerprint); err != nil || (j > 0 && record.CertificateSHA256[j-1] == fingerprint) {
+			if _, err := hex.DecodeString(fingerprint); err != nil ||
+				(j > 0 && record.CertificateSHA256[j-1] == fingerprint) {
 				return errors.New("invalid or duplicate certificate fingerprint")
 			}
 		}
@@ -206,18 +208,28 @@ func (r *ParticipantRegistry) Authorize(participantID string, rail Rail, currenc
 }
 
 func containsRail(values []Rail, target Rail) bool {
-	for _, value := range values { if value == target { return true } }
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
 	return false
 }
 
 func containsString(values []string, target string) bool {
-	for _, value := range values { if value == target { return true } }
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
 	return false
 }
 
 func cloneRegistryPayload(p ParticipantRegistryPayload) ParticipantRegistryPayload {
 	p.Participants = append([]ParticipantRecord(nil), p.Participants...)
-	for i := range p.Participants { p.Participants[i] = cloneParticipantRecord(p.Participants[i]) }
+	for i := range p.Participants {
+		p.Participants[i] = cloneParticipantRecord(p.Participants[i])
+	}
 	return p
 }
 
@@ -230,6 +242,8 @@ func cloneParticipantRecord(record ParticipantRecord) ParticipantRecord {
 
 func ParticipantRegistryDigest(payload ParticipantRegistryPayload) ([32]byte, error) {
 	message, err := registrySigningBytes(payload)
-	if err != nil { return [32]byte{}, err }
+	if err != nil {
+		return [32]byte{}, err
+	}
 	return sha256.Sum256(message), nil
 }
