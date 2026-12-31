@@ -180,7 +180,6 @@ func RestoreEncryptedAuditBackup(backupPath, destinationPath string, trustedPubl
 	return writeNoReplace(destinationPath, plain)
 }
 
-
 func readBoundedFile(path string, limit int64) ([]byte, error) {
 	file, err := os.Open(path)
 	if err != nil {
