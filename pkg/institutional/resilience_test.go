@@ -9,6 +9,13 @@ import (
 	"time"
 )
 
+func testResilienceConfig() ResilienceConfig {
+	return ResilienceConfig{
+		FailureThreshold: 2, OpenDuration: 20 * time.Millisecond,
+		RequestsPerSecond: 1000, Burst: 100, MaxConcurrent: 8, MaxScopes: 16,
+	}
+}
+
 func TestCircuitBreakerOpensAndHalfOpenRecovers(t *testing.T) {
 	breaker, err := NewCircuitBreaker(2, 20*time.Millisecond)
 	if err != nil {
@@ -64,10 +71,9 @@ func TestCircuitBreakerAllowsOnlyOneHalfOpenProbe(t *testing.T) {
 }
 
 func TestResilienceScopesAreIsolatedByParticipantAndRail(t *testing.T) {
-	manager, err := NewResilienceManager(ResilienceConfig{
-		FailureThreshold: 1, OpenDuration: time.Minute,
-		RequestsPerSecond: 100, Burst: 10, MaxConcurrent: 2,
-	})
+	config := testResilienceConfig()
+	config.FailureThreshold = 1
+	manager, err := NewResilienceManager(config)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,23 +114,34 @@ func TestBulkheadRejectsExcessConcurrency(t *testing.T) {
 	}
 }
 
-func TestTokenBucketHonorsContextCancellation(t *testing.T) {
+func TestTokenBucketRejectsWhenBurstIsExhausted(t *testing.T) {
 	limiter := newTokenBucket(0.1, 1)
-	if err := limiter.Wait(context.Background()); err != nil {
+	if !limiter.Allow() {
+		t.Fatal("first burst token should be available")
+	}
+	if limiter.Allow() {
+		t.Fatal("second immediate request should be rate limited")
+	}
+}
+
+func TestResilienceManagerBoundsScopeAllocation(t *testing.T) {
+	config := testResilienceConfig()
+	config.MaxScopes = 1
+	manager, err := NewResilienceManager(config)
+	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
-	defer cancel()
-	if err := limiter.Wait(ctx); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("expected deadline exceeded, got %v", err)
+	noop := func(context.Context) error { return nil }
+	if err := manager.Execute(context.Background(), "bank-a", RailBIFAST, noop); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Execute(context.Background(), "bank-b", RailBIFAST, noop); !errors.Is(err, ErrResilienceCapacity) {
+		t.Fatalf("expected bounded scope rejection, got %v", err)
 	}
 }
 
 func TestResilienceManagerConcurrentScopes(t *testing.T) {
-	manager, err := NewResilienceManager(ResilienceConfig{
-		FailureThreshold: 5, OpenDuration: time.Second,
-		RequestsPerSecond: 1000, Burst: 100, MaxConcurrent: 8,
-	})
+	manager, err := NewResilienceManager(testResilienceConfig())
 	if err != nil {
 		t.Fatal(err)
 	}
