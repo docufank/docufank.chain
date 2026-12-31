@@ -28,8 +28,8 @@ var (
 type Rail string
 
 const (
-	RailBIFAST Rail = "BI-FAST"
-	RailBIRTGS Rail = "BI-RTGS"
+	RailBIFAST  Rail = "BI-FAST"
+	RailBIRTGS  Rail = "BI-RTGS"
 	RailISO20022 Rail = "ISO-20022"
 )
 
@@ -60,11 +60,11 @@ type PaymentRequest struct {
 // AttestationEvidence carries signatures, not private key material. Signature
 // verification and participant/key-policy checks remain the Verifier's duty.
 type AttestationEvidence struct {
-	DigestHex       string `json:"digest_sha256"`
-	SchnorrKeyID    string `json:"schnorr_key_id"`
-	SchnorrSig      []byte `json:"schnorr_signature"`
-	BLSKeyID        string `json:"bls_key_id"`
-	BLSSig          []byte `json:"bls_signature"`
+	DigestHex    string `json:"digest_sha256"`
+	SchnorrKeyID string `json:"schnorr_key_id"`
+	SchnorrSig   []byte `json:"schnorr_signature"`
+	BLSKeyID     string `json:"bls_key_id"`
+	BLSSig       []byte `json:"bls_signature"`
 }
 
 type Result struct {
