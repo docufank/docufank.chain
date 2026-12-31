@@ -2,7 +2,8 @@
 
 ## Signed append-only audit chain
 
-AuditLog implements a local append-only JSONL chain. Each record includes a
+AuditLog implements the existing AuditSink contract, so it can be supplied
+directly to NewAuthorizer. It writes a local append-only JSONL chain. Each record includes a
 monotonic sequence, previous-record hash, structured authorization event,
 SHA-256 record hash, and Ed25519 signature. The hash uses a versioned
 DOCUFANK domain separator. Appends are serialized within one process, written
@@ -11,7 +12,8 @@ with append semantics, fsynced, and only then acknowledged.
 On open, the complete file is verified: sequence continuity, previous-hash
 linkage, strict JSON fields, event bounds, hash and signature. Mutation,
 reordering, deletion, truncation, malformed records, or a signing-key mismatch
-fails closed. A write/sync/close error poisons the writer instance; operators
+fails closed. A write/sync/close error poisons the writer instance; the file size is capped
+at 64 MiB and further writes are rejected before exceeding that limit. Operators
 must stop writes and verify/recover the file rather than continue appending
 after a possibly partial record.
 
