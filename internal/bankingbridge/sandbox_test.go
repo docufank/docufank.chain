@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"testing"
 	"time"
+	"sync"
 
 	"github.com/btcsuite/btcd/btcec/v2"
 	"github.com/btcsuite/btcd/btcec/v2/schnorr"
@@ -94,7 +95,11 @@ func TestBIFASTSandboxIdempotencyAndSettlementReconciliation(t *testing.T) {
 	}
 	changed := instruction
 	changed.AmountMinor++
-	if _, err := adapter.Submit(context.Background(), changed, attestation); err == nil {
+	changedAttestation, err := CreateDualAttestation(context.Background(), changed, schnorrSigner, blsSigner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := adapter.Submit(context.Background(), changed, changedAttestation); err == nil {
 		t.Fatal("idempotency key reuse with altered amount was accepted")
 	}
 	state, err := adapter.QueryStatus(context.Background(), reference)
@@ -182,5 +187,50 @@ func TestPacs008MappingUsesParticipantProfileAndOffchainPartyResolver(t *testing
 	}
 	if tx.Debtor.Name != "Sandbox Debtor" || tx.Creditor.Name != "Sandbox Creditor" {
 		t.Fatal("off-chain party details were not mapped")
+	}
+}
+
+func TestSandboxConcurrentRetriesShareOneReference(t *testing.T) {
+	_, schnorrSigner, blsSigner, schnorrVerifier, blsVerifier := newSandboxSigners(t)
+	adapter, err := NewSandboxAdapter(RailBIFAST, Config{Mode: ModeSandbox, ParticipantID: "participant-sandbox"}, schnorrVerifier, blsVerifier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	instruction, attestation := signedSandboxPayment(t, RailBIFAST, "bifast-concurrent-001", schnorrSigner, blsSigner)
+	const workers = 32
+	references := make(chan string, workers)
+	errorsFound := make(chan error, workers)
+	var group sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			reference, submitErr := adapter.Submit(context.Background(), instruction, attestation)
+			if submitErr != nil {
+				errorsFound <- submitErr
+				return
+			}
+			references <- reference
+		}()
+	}
+	group.Wait()
+	close(references)
+	close(errorsFound)
+	for submitErr := range errorsFound {
+		t.Fatal(submitErr)
+	}
+	var first string
+	count := 0
+	for reference := range references {
+		if first == "" {
+			first = reference
+		}
+		if reference != first {
+			t.Fatalf("concurrent idempotent submissions produced different references: %q != %q", reference, first)
+		}
+		count++
+	}
+	if count != workers {
+		t.Fatalf("got %d successful retries, want %d", count, workers)
 	}
 }
