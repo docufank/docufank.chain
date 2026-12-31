@@ -240,3 +240,46 @@ func TestVerifyDualApprovalRequiresTwoDistinctApprovers(t *testing.T) {
 		t.Fatalf("expected participant mismatch rejection, got %v", err)
 	}
 }
+
+func TestPrivilegedActionsRequireDualApproval(t *testing.T) {
+	audit := &auditStub{}
+	auth, err := NewAuthorizer([]Grant{{
+		ParticipantID: "bank-01",
+		ServiceID:     "payments",
+		Rail:          RailBIFAST,
+		Action:        ActionKeyRotate,
+	}}, audit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity := ServiceIdentity{
+		participantID:     "bank-01",
+		serviceID:         "payments",
+		certificateSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		notAfter:          time.Now().Add(time.Hour),
+	}
+	if err := auth.Authorize(context.Background(), identity, RailBIFAST, ActionKeyRotate, "request-01"); !errors.Is(err, ErrAccessDenied) {
+		t.Fatalf("expected direct privileged action denial, got %v", err)
+	}
+	now := time.Now().UTC()
+	digest := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	first := Approval{
+		ParticipantID: "bank-01",
+		OperationID:   "rotate-01",
+		DigestHex:     digest,
+		ApproverID:    "operator-a",
+		ExpiresAt:     now.Add(time.Minute),
+		Signature:     []byte{1},
+	}
+	second := first
+	second.ApproverID = "operator-b"
+	if err := auth.AuthorizeWithApprovals(
+		context.Background(), identity, RailBIFAST, ActionKeyRotate, "request-02",
+		"rotate-01", digest, [2]Approval{first, second}, approvalStub{},
+	); err != nil {
+		t.Fatalf("expected dual-approved action, got %v", err)
+	}
+	if len(audit.events) != 2 || audit.events[0].Allowed || !audit.events[1].Allowed {
+		t.Fatalf("expected denied then approved audit events, got %+v", audit.events)
+	}
+}
