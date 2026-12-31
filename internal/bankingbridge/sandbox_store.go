@@ -38,10 +38,10 @@ func NewPersistentSandboxAdapter(rail Rail, config Config, schnorr SchnorrVerifi
 	}
 	adapter.storePath = filepath.Clean(path)
 
-	data, err := os.ReadFile(adapter.storePath)
+	info, err := os.Stat(adapter.storePath)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
-			return nil, fmt.Errorf("read sandbox snapshot: %w", err)
+			return nil, fmt.Errorf("stat sandbox snapshot: %w", err)
 		}
 		adapter.mu.Lock()
 		defer adapter.mu.Unlock()
@@ -50,13 +50,15 @@ func NewPersistentSandboxAdapter(rail Rail, config Config, schnorr SchnorrVerifi
 		}
 		return adapter, nil
 	}
-
-	info, err := os.Stat(adapter.storePath)
-	if err != nil {
-		return nil, fmt.Errorf("stat sandbox snapshot: %w", err)
+	if info.Size() > 64*1024*1024 {
+		return nil, errors.New("sandbox snapshot exceeds the 64 MiB recovery limit")
 	}
 	if runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
 		return nil, errors.New("sandbox snapshot permissions must be owner-only (0600)")
+	}
+	data, err := os.ReadFile(adapter.storePath)
+	if err != nil {
+		return nil, fmt.Errorf("read sandbox snapshot: %w", err)
 	}
 
 	var snapshot sandboxSnapshot
