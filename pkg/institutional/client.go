@@ -170,6 +170,10 @@ func (r PaymentRequest) Digest() ([32]byte, error) {
 	if r.ExpiresAt.IsZero() {
 		return [32]byte{}, ErrInvalidRequest
 	}
+	payload, err := hex.DecodeString(r.PayloadSHA256)
+	if err != nil || len(payload) != sha256.Size {
+		return [32]byte{}, ErrInvalidRequest
+	}
 
 	buf := make([]byte, 0, 512)
 	buf = append(buf, []byte("DOCUFANK/INSTITUTIONAL-SDK/V1\x00")...)
