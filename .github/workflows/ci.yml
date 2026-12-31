@@ -2,11 +2,10 @@
 
 on:
   push:
-    branches:
-      - main
   pull_request:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,7 +22,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.24.x'
+          go-version: '1.26.x'
           cache: true
 
       - name: Check Go formatting
@@ -33,11 +32,18 @@ jobs:
           if [ -n "$files" ]; then
             echo "Go files need formatting:"
             echo "$files"
+            while IFS= read -r file; do gofmt -d "$file"; done <<< "$files"
             exit 1
           fi
 
       - name: Run tests
         run: go test -v ./...
 
+      - name: Run race tests for P2P and UTXO mempool
+        run: go test -race ./internal/p2p_utxo/... ./internal/utxomempool/...
+
       - name: Run go vet
         run: go vet ./...
+
+      - name: Benchmark large-chain exchange index rebuild
+        run: go test ./internal/p2p_utxo -run=TestThatDoesNotExist -bench=BenchmarkExchangeIndexerRebuildLargeChain -benchtime=1x -benchmem
