@@ -61,7 +61,11 @@ impl CurrencyCatalog {
         }
         let mut exponents = BTreeMap::new();
         for definition in definitions {
-            if definition.exponent > 4 || exponents.insert(definition.code, definition.exponent).is_some() {
+            if definition.exponent > 4
+                || exponents
+                    .insert(definition.code, definition.exponent)
+                    .is_some()
+            {
                 return Err(MoneyError::InvalidCurrency);
             }
         }
@@ -73,7 +77,10 @@ impl CurrencyCatalog {
     }
 
     pub fn exponent(&self, code: CurrencyCode) -> Result<u8, MoneyError> {
-        self.exponents.get(&code).copied().ok_or(MoneyError::UnsupportedCurrency)
+        self.exponents
+            .get(&code)
+            .copied()
+            .ok_or(MoneyError::UnsupportedCurrency)
     }
 }
 
@@ -100,7 +107,10 @@ impl Money {
         catalog: &CurrencyCatalog,
     ) -> Result<Self, MoneyError> {
         catalog.exponent(currency)?;
-        Ok(Self { currency, minor_units })
+        Ok(Self {
+            currency,
+            minor_units,
+        })
     }
 
     pub const fn currency(self) -> CurrencyCode {
@@ -186,8 +196,12 @@ mod tests {
         let chf = CurrencyCode::parse("CHF").unwrap();
         let catalog = CurrencyCatalog::new(
             20261231,
-            &[CurrencyDefinition { code: chf, exponent: 2 }],
-        ).unwrap();
+            &[CurrencyDefinition {
+                code: chf,
+                exponent: 2,
+            }],
+        )
+        .unwrap();
         let money = Money::new_with_catalog(chf, 1234, &catalog).unwrap();
         assert_eq!(money.minor_units(), 1234);
         assert_eq!(catalog.exponent(chf).unwrap(), 2);
@@ -197,10 +211,19 @@ mod tests {
     fn rejects_duplicate_currency_metadata() {
         let idr = CurrencyCode::parse("IDR").unwrap();
         let definitions = [
-            CurrencyDefinition { code: idr, exponent: 0 },
-            CurrencyDefinition { code: idr, exponent: 2 },
+            CurrencyDefinition {
+                code: idr,
+                exponent: 0,
+            },
+            CurrencyDefinition {
+                code: idr,
+                exponent: 2,
+            },
         ];
-        assert_eq!(CurrencyCatalog::new(1, &definitions), Err(MoneyError::InvalidCurrency));
+        assert_eq!(
+            CurrencyCatalog::new(1, &definitions),
+            Err(MoneyError::InvalidCurrency)
+        );
     }
 
     #[test]
