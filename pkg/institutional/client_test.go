@@ -53,7 +53,7 @@ func validEvidence(t *testing.T, request PaymentRequest) AttestationEvidence {
 	return AttestationEvidence{
 		DigestHex:    fmtHex(digest[:]),
 		SchnorrKeyID: "institution-schnorr-01", SchnorrSig: make([]byte, 64),
-		BLSKeyID:     "institution-bls-01", BLSSig: make([]byte, 96),
+		BLSKeyID: "institution-bls-01", BLSSig: make([]byte, 96),
 	}
 }
 
