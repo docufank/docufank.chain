@@ -13,10 +13,10 @@ import (
 )
 
 type sandboxSnapshotPayload struct {
-	Version       uint32          `json:"version"`
-	Rail          Rail            `json:"rail"`
-	ParticipantID string          `json:"participant_id"`
-	Sequence      uint64          `json:"sequence"`
+	Version       uint32           `json:"version"`
+	Rail          Rail             `json:"rail"`
+	ParticipantID string           `json:"participant_id"`
+	Sequence      uint64           `json:"sequence"`
 	Payments      []sandboxPayment `json:"payments"`
 }
 
