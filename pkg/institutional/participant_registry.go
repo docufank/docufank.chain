@@ -228,6 +228,33 @@ func (r *ParticipantRegistry) Authorize(participantID string, rail Rail, currenc
 	return cloneParticipantRecord(record), nil
 }
 
+
+ // AuthorizeRail is used for read-only status/reconciliation operations where
+ // the original transaction's currency may no longer be in the participant's
+ // current submission allowlist. It still enforces active status, rail and
+ // environment; payment submission must use Authorize with an exact currency.
+func (r *ParticipantRegistry) AuthorizeRail(participantID string, rail Rail, environment ParticipantEnvironment) (ParticipantRecord, error) {
+	if r == nil || !validToken(participantID, 64) {
+		return ParticipantRecord{}, ErrParticipantAbsent
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if !r.loaded || !r.payload.ExpiresAt.After(r.now().UTC()) {
+		return ParticipantRecord{}, ErrRegistryExpired
+	}
+	index := sort.Search(len(r.payload.Participants), func(i int) bool {
+		return r.payload.Participants[i].ParticipantID >= participantID
+	})
+	if index == len(r.payload.Participants) || r.payload.Participants[index].ParticipantID != participantID {
+		return ParticipantRecord{}, ErrParticipantAbsent
+	}
+	record := r.payload.Participants[index]
+	if record.Status != ParticipantActive || record.Environment != environment || !containsRail(record.AllowedRails, rail) {
+		return ParticipantRecord{}, ErrParticipantDenied
+	}
+	return cloneParticipantRecord(record), nil
+}
+
 func containsRail(values []Rail, target Rail) bool {
 	for _, value := range values {
 		if value == target {
