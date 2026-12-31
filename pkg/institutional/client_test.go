@@ -30,7 +30,7 @@ func validRequest(now time.Time) PaymentRequest {
 		ParticipantID: "participant-a", AmountMinor: 125000, Currency: "IDR",
 		DebtorToken: "debtor-token", CreditorToken: "creditor-token",
 		PayloadSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		ExpiresAt: now.Add(time.Minute),
+		ExpiresAt:     now.Add(time.Minute),
 	}
 }
 
@@ -41,9 +41,9 @@ func validEvidence(t *testing.T, request PaymentRequest) AttestationEvidence {
 		t.Fatal(err)
 	}
 	return AttestationEvidence{
-		DigestHex:  fmtHex(digest[:]),
+		DigestHex:    fmtHex(digest[:]),
 		SchnorrKeyID: "institution-schnorr-01", SchnorrSig: make([]byte, 64),
-		BLSKeyID: "institution-bls-01", BLSSig: make([]byte, 96),
+		BLSKeyID:     "institution-bls-01", BLSSig: make([]byte, 96),
 	}
 }
 
