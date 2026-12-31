@@ -48,6 +48,9 @@ jobs:
       - name: Run banking bridge race tests
         run: go test -race ./internal/bankingbridge/...
 
+      - name: Run institutional SDK race tests
+        run: go test -race ./pkg/institutional/...
+
       - name: Verify banking bridge without CGO
         run: CGO_ENABLED=0 go test ./internal/bankingbridge/...
 
