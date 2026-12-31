@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/docufank/docufank.chain/internal/utxo"
 	"github.com/docufank/docufank.chain/internal/wallet"
 )
 
@@ -109,6 +108,11 @@ func (i *ExchangeIndexer) ExchangeDepositOutputs(addressAccounts map[string]stri
 	return deposits, nil
 }
 
+func isHexDigest(value string) bool {
+	decoded, err := hex.DecodeString(value)
+	return err == nil && len(decoded) == 32
+}
+
 func depositEventID(depositID, blockHash string, state ExchangeDepositState) string {
 	sum := sha256.Sum256([]byte("DOCUFANK/EXCHANGE-DEPOSIT/V1\x00" + depositID + "\x00" + blockHash + "\x00" + string(state)))
 	return hex.EncodeToString(sum[:])
@@ -127,7 +131,7 @@ func (t *ExchangeDepositTracker) Reconcile(active []ExchangeDeposit) ([]Exchange
 	current := make(map[string]ExchangeDeposit, len(active))
 	for _, deposit := range active {
 		if len(deposit.TxID) != 64 || deposit.ID != fmt.Sprintf("%s:%d", strings.ToLower(deposit.TxID), deposit.OutputIndex) ||
-			len(deposit.BlockHash) != 64 || deposit.ValueDUF <= 0 ||
+			!isHexDigest(deposit.TxID) || len(deposit.BlockHash) != 64 || !isHexDigest(deposit.BlockHash) || deposit.ValueDUF <= 0 ||
 			!wallet.IsValidAddress(deposit.Address) || strings.TrimSpace(deposit.AccountRef) == "" || len(deposit.AccountRef) > 128 ||
 			deposit.Confirmations == 0 {
 			return nil, errors.New("invalid active exchange deposit observation")
