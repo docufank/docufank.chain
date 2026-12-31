@@ -16,6 +16,7 @@ const Pacs00800108 = "pacs.008.001.08"
 type ISO20022Profile struct {
 	MessageDefinitionID string
 	SettlementMethod    string
+	SettlementDate      string
 	ChargeBearer        string
 }
 
@@ -145,6 +146,9 @@ func BuildPacs00800108(ctx context.Context, instruction Instruction, profile ISO
 	if !validSettlementMethod(profile.SettlementMethod) || !validChargeBearer(profile.ChargeBearer) {
 		return nil, errors.New("participant settlement method or charge bearer is invalid")
 	}
+	if _, err := time.Parse("2006-01-02", profile.SettlementDate); err != nil {
+		return nil, errors.New("participant settlement date must be an explicit ISO date")
+	}
 	if len(instruction.IdempotencyKey) > 35 {
 		return nil, errors.New("idempotency key exceeds ISO 20022 identifier length")
 	}
@@ -183,7 +187,7 @@ func BuildPacs00800108(ctx context.Context, instruction Instruction, profile ISO
 					TransactionID: instruction.IdempotencyKey,
 				},
 				InterbankSettlementAmount: isoAmount{Currency: "IDR", Value: strconv.FormatInt(instruction.AmountMinor, 10)},
-				InterbankSettlementDate:   createdAt.UTC().Format("2006-01-02"),
+				InterbankSettlementDate:   profile.SettlementDate,
 				ChargeBearer:              profile.ChargeBearer,
 				Debtor:                    isoParty{Name: debtor.Name},
 				DebtorAccount:             isoAccount{ID: isoAccountID{Other: isoOtherID{ID: debtor.AccountID}}},
