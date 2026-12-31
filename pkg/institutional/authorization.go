@@ -101,7 +101,7 @@ func (a *Authorizer) Authorize(ctx context.Context, identity ServiceIdentity, ra
 	}
 	allowed := false
 	for _, grant := range a.grants {
-		if grant.ParticipantID == identity.ParticipantID && grant.ServiceID == identity.ServiceID &&
+		if grant.ParticipantID == identity.participantID && grant.ServiceID == identity.serviceID &&
 			grant.Rail == rail && grant.Action == action {
 			allowed = true
 			break
@@ -127,15 +127,15 @@ func validFingerprint(value string) bool {
 
 func safeAuditEvent(at time.Time, identity ServiceIdentity, rail Rail, action Action, requestID string, allowed bool, reason string) AuditEvent {
 	event := AuditEvent{At: at.UTC(), Allowed: allowed, ReasonCode: reason}
-	if validToken(identity.ParticipantID, 64) {
-		event.ParticipantID = identity.ParticipantID
+	if validToken(identity.participantID, 64) {
+		event.ParticipantID = identity.participantID
 	}
-	if validToken(identity.ServiceID, 64) {
-		event.ServiceID = identity.ServiceID
+	if validToken(identity.serviceID, 64) {
+		event.ServiceID = identity.serviceID
 	}
-	if len(identity.CertificateSHA256) == 64 {
-		if _, err := hex.DecodeString(identity.CertificateSHA256); err == nil {
-			event.CertificateSHA256 = identity.CertificateSHA256
+	if len(identity.certificateSHA256) == 64 {
+		if _, err := hex.DecodeString(identity.certificateSHA256); err == nil {
+			event.CertificateSHA256 = identity.certificateSHA256
 		}
 	}
 	if rail == RailBIFAST || rail == RailBIRTGS || rail == RailOther {
