@@ -166,7 +166,7 @@ func TestPacs008MappingUsesParticipantProfileAndOffchainPartyResolver(t *testing
 	instruction := validInstruction()
 	instruction.IdempotencyKey = "ISO20022-SBX-001"
 	xmlBytes, err := BuildPacs00800108(context.Background(), instruction, ISO20022Profile{
-		MessageDefinitionID: Pacs00800108, SettlementMethod: "CLRG", ChargeBearer: "SLEV",
+		MessageDefinitionID: Pacs00800108, SettlementMethod: "CLRG", SettlementDate: "2026-12-31", ChargeBearer: "SLEV",
 	}, sandboxPartyResolver{}, time.Date(2026, 12, 31, 1, 2, 3, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
