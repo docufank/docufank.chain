@@ -139,6 +139,11 @@ func ceremonyDigest(c HSMKeyCeremony) string {
 	var policy [8]byte
 	binary.BigEndian.PutUint64(policy[:], c.PolicyVersion)
 	buf = append(buf, policy[:]...)
+	var created, expires [8]byte
+	binary.BigEndian.PutUint64(created[:], uint64(c.CreatedAt.UnixNano()))
+	binary.BigEndian.PutUint64(expires[:], uint64(c.ExpiresAt.UnixNano()))
+	buf = append(buf, created[:]...)
+	buf = append(buf, expires[:]...)
 	for _, role := range c.RequiredRoles {
 		var size [4]byte
 		binary.BigEndian.PutUint32(size[:], uint32(len(role)))
@@ -236,16 +241,16 @@ func (c *HSMCeremonyCoordinator) Approve(ctx context.Context, ceremonyID string,
 	if err := c.verifier.VerifyCeremonyApproval(ctx, ceremony, approval); err != nil {
 		return HSMKeyCeremony{}, ErrHSMCeremonyPolicy
 	}
-	updated, err := c.store.AddApproval(ctx, ceremonyID, approval, now)
-	if err != nil {
-		return HSMKeyCeremony{}, err
-	}
 	if err := c.audit.AppendCeremonyEvent(ctx, HSMCeremonyAuditEvent{
 		At: now, CeremonyID: ceremony.ID, ParticipantID: ceremony.ParticipantID,
 		Kind: ceremony.Kind, DigestHex: ceremony.DigestHex,
-		ActorID: approval.ApproverID, Action: "approved", ReasonCode: approval.Role,
+		ActorID: approval.ApproverID, Action: "approval_accepted", ReasonCode: approval.Role,
 	}); err != nil {
-		return HSMKeyCeremony{}, fmt.Errorf("%w: approval stored; execution blocked pending audit repair", ErrAuditUnavailable)
+		return HSMKeyCeremony{}, fmt.Errorf("%w: approval not stored", ErrAuditUnavailable)
+	}
+	updated, err := c.store.AddApproval(ctx, ceremonyID, approval, now)
+	if err != nil {
+		return HSMKeyCeremony{}, err
 	}
 	if len(updated.Approvals) == len(updated.RequiredRoles) {
 		if err := c.store.SetState(ctx, ceremonyID, HSMCeremonyDraft, HSMCeremonyApproved); err != nil {
