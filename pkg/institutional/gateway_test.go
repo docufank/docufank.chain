@@ -103,7 +103,7 @@ func newGatewayFixture(t *testing.T, adapter *gatewayTestAdapter) (*Institutiona
 	}
 
 	identity := ServiceIdentity{
-		participantID: "bank-a", serviceID: "payments",
+		participantID: "bank-a", serviceID: "payments", trustDomain: "bank-a.example",
 		certificateSHA256: strings.Repeat("a", 64), notAfter: time.Now().Add(time.Hour),
 	}
 	request := PaymentRequest{
