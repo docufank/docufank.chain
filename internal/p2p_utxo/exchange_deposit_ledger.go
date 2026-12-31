@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -27,7 +28,10 @@ type ExchangeLedgerEntry struct {
 }
 
 type ExchangeLedgerDepositRecord struct {
-	AccountRef string               `json:"account_ref"`
+	AccountRef  string               `json:"account_ref"`
+	Address     string               `json:"address"`
+	BlockHeight uint64               `json:"block_height"`
+	EventID     string               `json:"event_id"`
 	ValueDUF   int64                `json:"value_duf"`
 	BlockHash  string               `json:"block_hash"`
 	State      ExchangeDepositState `json:"state"`
@@ -224,7 +228,8 @@ func (l *ExchangeDepositLedger) Apply(event ExchangeDeposit) (bool, error) {
 			return false, errors.New("confirmed deposit cannot transition backwards to pending")
 		}
 		next.Deposits[event.ID] = ExchangeLedgerDepositRecord{
-			AccountRef: event.AccountRef, ValueDUF: event.ValueDUF,
+			AccountRef: event.AccountRef, Address: event.Address, BlockHeight: event.BlockHeight,
+			EventID: event.EventID, ValueDUF: event.ValueDUF,
 			BlockHash: event.BlockHash, State: ExchangeDepositPending,
 		}
 	case ExchangeDepositConfirmed:
@@ -257,13 +262,15 @@ func (l *ExchangeDepositLedger) Apply(event ExchangeDeposit) (bool, error) {
 			AmountDUF: event.ValueDUF, Kind: "deposit_credit", BlockHash: event.BlockHash,
 		})
 		next.Deposits[event.ID] = ExchangeLedgerDepositRecord{
-			AccountRef: event.AccountRef, ValueDUF: event.ValueDUF,
+			AccountRef: event.AccountRef, Address: event.Address, BlockHeight: event.BlockHeight,
+			EventID: event.EventID, ValueDUF: event.ValueDUF,
 			BlockHash: event.BlockHash, State: ExchangeDepositConfirmed,
 		}
 	case ExchangeDepositReorged:
 		if !exists {
 			next.Deposits[event.ID] = ExchangeLedgerDepositRecord{
-				AccountRef: event.AccountRef, ValueDUF: event.ValueDUF,
+				AccountRef: event.AccountRef, Address: event.Address, BlockHeight: event.BlockHeight,
+				EventID: event.EventID, ValueDUF: event.ValueDUF,
 				BlockHash: event.BlockHash, State: ExchangeDepositReorged,
 			}
 			break
@@ -283,7 +290,8 @@ func (l *ExchangeDepositLedger) Apply(event ExchangeDeposit) (bool, error) {
 			})
 		}
 		next.Deposits[event.ID] = ExchangeLedgerDepositRecord{
-			AccountRef: previous.AccountRef, ValueDUF: previous.ValueDUF,
+			AccountRef: previous.AccountRef, Address: previous.Address, BlockHeight: previous.BlockHeight,
+			EventID: event.EventID, ValueDUF: previous.ValueDUF,
 			BlockHash: previous.BlockHash, State: ExchangeDepositReorged,
 		}
 	}
@@ -295,6 +303,40 @@ func (l *ExchangeDepositLedger) Apply(event ExchangeDeposit) (bool, error) {
 	}
 	l.state = next
 	return true, nil
+}
+
+
+func (l *ExchangeDepositLedger) ObservedDeposits() []ExchangeDeposit {
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	observations := make([]ExchangeDeposit, 0, len(l.state.Deposits))
+	for id, record := range l.state.Deposits {
+		separator := strings.LastIndexByte(id, ':')
+		if separator <= 0 {
+			continue
+		}
+		index, err := strconv.ParseUint(id[separator+1:], 10, 32)
+		if err != nil {
+			continue
+		}
+		confirmations := uint64(1)
+		if record.State == ExchangeDepositConfirmed {
+			confirmations = 100000
+		}
+		if record.State == ExchangeDepositReorged {
+			confirmations = 0
+		}
+		observations = append(observations, ExchangeDeposit{
+			ID: id, EventID: record.EventID, TxID: id[:separator], OutputIndex: uint32(index),
+			Address: record.Address, AccountRef: record.AccountRef, ValueDUF: record.ValueDUF,
+			BlockHash: record.BlockHash, BlockHeight: record.BlockHeight,
+			Confirmations: confirmations, State: record.State,
+		})
+	}
+	return observations
 }
 
 func (l *ExchangeDepositLedger) BalanceDUF(accountRef string) int64 {
