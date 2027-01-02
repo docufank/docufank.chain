@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -149,6 +150,13 @@ func LoadSyncCheckpoint(path string) (*SyncCheckpoint, error) {
 	var checkpoint SyncCheckpoint
 	if err := decoder.Decode(&checkpoint); err != nil {
 		return nil, fmt.Errorf("decode sync checkpoint: %w", err)
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return nil, errors.New("sync checkpoint contains multiple JSON values")
+		}
+		return nil, fmt.Errorf("decode trailing sync checkpoint data: %w", err)
 	}
 	if err := checkpoint.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid sync checkpoint: %w", err)
