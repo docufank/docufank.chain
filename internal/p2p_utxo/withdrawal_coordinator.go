@@ -69,8 +69,8 @@ func NewWithdrawalCoordinator(networkID string, maxAmountDUF int64, requiredAppr
 	return &WithdrawalCoordinator{
 		networkID: networkID, maxAmountDUF: maxAmountDUF,
 		requiredApprovals: requiredApprovals,
-		requests: make(map[string]WithdrawalRequest),
-		idempotency: make(map[string]string), now: time.Now,
+		requests:          make(map[string]WithdrawalRequest),
+		idempotency:       make(map[string]string), now: time.Now,
 	}, nil
 }
 
