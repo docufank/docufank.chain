@@ -3,8 +3,8 @@ package p2p_utxo
 import (
 	"net/http"
 	"net/http/httptest"
-	"testing"
 	"strings"
+	"testing"
 )
 
 func TestParseExchangePageDefaultsAndBounds(t *testing.T) {
