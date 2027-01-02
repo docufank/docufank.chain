@@ -619,13 +619,32 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 			return true
 		}
 		p.mu.Lock()
-		p.syncActive = true
-		p.syncBlocks = []utxoblock.BlockV2{localGenesis}
-		p.syncBytes = 0
+		remoteHeight := p.remoteHeight
 		p.mu.Unlock()
-		// Fetch the peer's complete Genesis-bound history. Fork choice is
-		// made only after full consensus replay and cumulative-work comparison.
-		return n.send(p, "getblocks", GetBlocksPayload{From: 1}) == nil
+		checkpointPath := n.path + ".sync-checkpoint"
+		var staged []utxoblock.BlockV2
+		if checkpoint, checkpointErr := LoadSyncCheckpoint(checkpointPath); checkpointErr == nil &&
+			checkpoint.RemoteHeight == remoteHeight && checkpoint.RemoteTip == remoteTip {
+			staged = append([]utxoblock.BlockV2(nil), checkpoint.Blocks...)
+		} else {
+			_ = DeleteSyncCheckpoint(checkpointPath)
+		}
+		if len(staged) == 0 {
+			staged = []utxoblock.BlockV2{localGenesis}
+		}
+		p.mu.Lock()
+		p.syncActive = true
+		p.syncBlocks = staged
+		p.syncBytes = 0
+		for _, block := range staged {
+			encoded, _ := json.Marshal(block)
+			p.syncBytes += int64(len(encoded))
+		}
+		nextHeight := uint64(len(staged))
+		p.mu.Unlock()
+		// Checkpoints are merely untrusted download hints. The complete chain
+		// is always replay-validated before activation.
+		return n.send(p, "getblocks", GetBlocksPayload{From: nextHeight}) == nil
 
 	case "getblocks":
 		if !n.isReady(p) {
@@ -746,19 +765,31 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 			p.mu.Unlock()
 			return false
 		}
-		p.syncBytes += int64(len(message.Payload))
+		candidateBlocks := append([]utxoblock.BlockV2(nil), p.syncBlocks...)
 		for _, incoming := range response.Blocks {
-			expectedHeight := uint64(len(p.syncBlocks))
-			previous := p.syncBlocks[len(p.syncBlocks)-1]
+			expectedHeight := uint64(len(candidateBlocks))
+			previous := candidateBlocks[len(candidateBlocks)-1]
 			if incoming.Height != expectedHeight || incoming.PreviousHash != previous.Hash {
 				p.mu.Unlock()
 				return false
 			}
-			p.syncBlocks = append(p.syncBlocks, incoming)
+			candidateBlocks = append(candidateBlocks, incoming)
 		}
-		nextHeight := uint64(len(p.syncBlocks))
+		nextHeight := uint64(len(candidateBlocks))
+		checkpoint := &SyncCheckpoint{
+			Version: SyncCheckpointVersion, NetworkID: NetworkID,
+			GenesisHash: utxoblock.GenesisHashV2,
+			RemoteHeight: p.remoteHeight, RemoteTip: p.remoteTip,
+			NextHeight: nextHeight, Blocks: candidateBlocks,
+		}
+		if err := SaveSyncCheckpoint(n.path+".sync-checkpoint", checkpoint); err != nil {
+			p.mu.Unlock()
+			return false
+		}
+		p.syncBlocks = candidateBlocks
+		p.syncBytes += int64(len(message.Payload))
 		p.mu.Unlock()
-		// Always ask for the next height, including after a short final batch.
+		// Persist every accepted batch before requesting the next one.
 		return n.send(p, "getblocks", GetBlocksPayload{From: nextHeight}) == nil
 	default:
 		return false
@@ -780,10 +811,12 @@ func (n *Node) completeSync(p *peer) bool {
 	p.mu.Unlock()
 
 	if uint64(len(blocks)-1) != remoteHeight || blocks[len(blocks)-1].Hash != remoteTip {
+		_ = DeleteSyncCheckpoint(n.path + ".sync-checkpoint")
 		return false
 	}
 	candidate, err := storage.BuildDatabaseV2FromBlocks(blocks, n.rule)
 	if err != nil {
+		_ = DeleteSyncCheckpoint(n.path + ".sync-checkpoint")
 		return false
 	}
 	candidateWork, err := CumulativeWork(candidate.Blocks)
@@ -800,6 +833,7 @@ func (n *Node) completeSync(p *peer) bool {
 	// Keep the active chain on equal work. Reorganizations require a
 	// strictly greater fully validated cumulative-work candidate.
 	if candidateWork.Cmp(localWork) <= 0 {
+		_ = DeleteSyncCheckpoint(n.path + ".sync-checkpoint")
 		return true
 	}
 	verifiedState, err := storage.ReplayV2(candidate, n.rule)
@@ -810,6 +844,9 @@ func (n *Node) completeSync(p *peer) bool {
 		return false
 	}
 	n.db = candidate
+	if err := DeleteSyncCheckpoint(n.path + ".sync-checkpoint"); err != nil {
+		return false
+	}
 
 	pending := n.mempool.Drain()
 	for _, transaction := range pending {
