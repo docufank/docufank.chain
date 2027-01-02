@@ -3,6 +3,7 @@ package p2p_utxo
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/docufank/docufank.chain/internal/utxoblock"
@@ -102,5 +103,63 @@ func TestLoadSyncCheckpointRejectsUnknownFieldsAndCorruption(t *testing.T) {
 	}
 	if _, err := LoadSyncCheckpoint(path); err == nil {
 		t.Fatal("corrupted checkpoint was accepted")
+	}
+}
+
+func TestSyncCheckpointConcurrentReplacementAndReaders(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sync.checkpoint")
+	first := checkpointForTest(t, 1)
+	second := checkpointForTest(t, 2)
+	if err := SaveSyncCheckpoint(path, first); err != nil {
+		t.Fatal(err)
+	}
+
+	const writers = 4
+	const readers = 4
+	const iterations = 8
+	start := make(chan struct{})
+	errs := make(chan error, writers+readers)
+	var group sync.WaitGroup
+
+	for i := 0; i < writers; i++ {
+		group.Add(1)
+		go func(index int) {
+			defer group.Done()
+			<-start
+			for j := 0; j < iterations; j++ {
+				candidate := first
+				if (index+j)%2 == 0 {
+					candidate = second
+				}
+				if err := SaveSyncCheckpoint(path, candidate); err != nil {
+					errs <- err
+					return
+				}
+			}
+		}(i)
+	}
+	for i := 0; i < readers; i++ {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			<-start
+			for j := 0; j < iterations*2; j++ {
+				loaded, err := LoadSyncCheckpoint(path)
+				if err != nil {
+					errs <- err
+					return
+				}
+				if loaded.RemoteTip != first.RemoteTip && loaded.RemoteTip != second.RemoteTip {
+					errs <- fmt.Errorf("reader observed unknown checkpoint tip %q", loaded.RemoteTip)
+					return
+				}
+			}
+		}()
+	}
+	close(start)
+	group.Wait()
+	close(errs)
+	for err := range errs {
+		t.Errorf("concurrent checkpoint operation failed: %v", err)
 	}
 }
