@@ -57,6 +57,7 @@ func TestSaveV2FailurePreservesPreviousDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	next.UTXOs[0].Output.Value++
 	data, err := json.MarshalIndent(next, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +100,8 @@ func TestSaveV2FailurePreservesPreviousDatabase(t *testing.T) {
 			if loaded.GenesisHash != previous.GenesisHash ||
 				loaded.TotalIssued != previous.TotalIssued ||
 				len(loaded.Blocks) != len(previous.Blocks) ||
-				len(loaded.UTXOs) != len(previous.UTXOs) {
+				len(loaded.UTXOs) != len(previous.UTXOs) ||
+				loaded.UTXOs[0].Output.Value != previous.UTXOs[0].Output.Value {
 				t.Fatalf("previous database changed after %s failure", stage)
 			}
 		})
