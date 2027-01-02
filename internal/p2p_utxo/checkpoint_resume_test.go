@@ -186,8 +186,12 @@ func TestHandshakeRejectsStaleCheckpointAndRestartsAtGenesis(t *testing.T) {
 	}
 	p.mu.Lock()
 	gotBlocks := len(p.syncBlocks)
+	gotGenesisHash := ""
+	if gotBlocks > 0 {
+		gotGenesisHash = p.syncBlocks[0].Hash
+	}
 	p.mu.Unlock()
-	if gotBlocks != 1 || p.syncBlocks[0].Hash != genesis.Blocks[0].Hash {
+	if gotBlocks != 1 || gotGenesisHash != genesis.Blocks[0].Hash {
 		t.Fatalf("stale checkpoint blocks leaked into new sync session: count=%d", gotBlocks)
 	}
 }
