@@ -37,8 +37,8 @@ func buildDeterministicCrashRecoveryChain(t *testing.T, count int) *storage.Data
 			Version:    1,
 			Coinbase:   true,
 			ExtraNonce: uint64(height),
-			Inputs:   []utxo.TxInput{},
-			Outputs:  []utxo.TxOutput{{Value: reward, Address: utxoblock.GenesisWalletAddress}},
+			Inputs:     []utxo.TxInput{},
+			Outputs:    []utxo.TxOutput{{Value: reward, Address: utxoblock.GenesisWalletAddress}},
 		}
 		previous := blocks[len(blocks)-1]
 		block, err := utxoblock.NewBlockV2(uint64(height), previous.Hash, []utxo.Transaction{coinbase}, 2)
