@@ -63,21 +63,18 @@ func TestHandshakeResumesFromDurableCheckpoint(t *testing.T) {
 	go func() {
 		defer serverConn.Close()
 		scanner := bufio.NewScanner(clientConn)
-		for scanner.Scan() {
+		for count := 0; count < 2 && scanner.Scan(); count++ {
 			var message Message
 			if err := strictJSON(scanner.Bytes(), &message); err != nil {
 				messages <- received{err: err}
 				return
 			}
 			messages <- received{message: message}
-			if len(messages) == cap(messages) {
-				return
-			}
 		}
 		if err := scanner.Err(); err != nil {
 			messages <- received{err: err}
 		}
-	}()
+	}
 
 	payload, err := json.Marshal(map[string]bool{"accepted": true})
 	if err != nil {
