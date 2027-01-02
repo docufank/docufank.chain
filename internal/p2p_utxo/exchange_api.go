@@ -132,7 +132,7 @@ func (a *ExchangeAPI) ready(w http.ResponseWriter, _ *http.Request) {
 	blocks := a.node.db.Blocks
 	tip := blocks[len(blocks)-1]
 	if a.node.db.GenesisHash == "" || blocks[0].Hash != a.node.db.GenesisHash ||
-		tip.Hash == "" || tip.Height != uint64(len(blocks)-1) {
+		tip.Hash == "" || tip.Height != uint64(len(blocks) - 1) {
 		writeExchangeJSON(w, http.StatusServiceUnavailable, map[string]any{"ready": false})
 		return
 	}
