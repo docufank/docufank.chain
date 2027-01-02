@@ -74,7 +74,7 @@ func TestHandshakeResumesFromDurableCheckpoint(t *testing.T) {
 		if err := scanner.Err(); err != nil {
 			messages <- received{err: err}
 		}
-	}
+	}()
 
 	payload, err := json.Marshal(map[string]bool{"accepted": true})
 	if err != nil {
