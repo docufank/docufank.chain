@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -248,6 +249,9 @@ func SaveV2(path string, db *DatabaseV2) error {
 	if err := os.Rename(tempPath, path); err != nil {
 		return fmt.Errorf("replace V2 database: %w", err)
 	}
+	if err := syncV2StorageDirectory(dir); err != nil {
+		return fmt.Errorf("sync V2 storage directory: %w", err)
+	}
 
 	return nil
 }
@@ -305,6 +309,9 @@ func InitializeV2(path string) (*DatabaseV2, error) {
 		os.Remove(path)
 		return nil, fmt.Errorf("close initial V2 database: %w", err)
 	}
+	if err := syncV2StorageDirectory(dir); err != nil {
+		return nil, fmt.Errorf("sync initial V2 storage directory: %w", err)
+	}
 
 	return db, nil
 }
@@ -325,6 +332,13 @@ func LoadV2(path string) (*DatabaseV2, error) {
 
 	if err := decoder.Decode(&db); err != nil {
 		return nil, fmt.Errorf("decode V2 database: %w", err)
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return nil, errors.New("V2 database contains multiple JSON values")
+		}
+		return nil, fmt.Errorf("decode trailing V2 database data: %w", err)
 	}
 
 	if err := db.Validate(); err != nil {
