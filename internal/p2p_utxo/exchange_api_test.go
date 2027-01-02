@@ -90,7 +90,6 @@ func TestExchangeAPIRejectsInvalidBlockHeightAndAddress(t *testing.T) {
 	}
 }
 
-
 func TestExchangeAPIReadinessProbe(t *testing.T) {
 	handler := newTestExchangeHandler(t)
 	response := httptest.NewRecorder()
@@ -99,4 +98,3 @@ func TestExchangeAPIReadinessProbe(t *testing.T) {
 		t.Fatalf("readiness response = %d %s", response.Code, response.Body.String())
 	}
 }
-
