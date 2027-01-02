@@ -36,7 +36,7 @@ All /v1/exchange/* endpoints require Authorization: Bearer <token>.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | /health | Process-level liveness only; no authentication |
+| GET | /health | Process-level liveness only; no authentication |\n| GET | /readyz | Minimal active-chain readiness check; no authentication |
 | GET | /v1/exchange/network | Network ID, protocol, genesis hash and unit metadata |
 | GET | /v1/exchange/chain | Active tip, height, UTXO count and issued supply in duf |
 | GET | /v1/exchange/blocks?limit=25&offset=0 | Bounded block listing with pagination |\n| GET | /v1/exchange/block/{height} | Block data and active-chain confirmations |
@@ -69,7 +69,7 @@ authentication as other exchange routes. They are not a public anonymous RPC
 contract. A future public explorer should use a separately deployed read-only
 gateway with independent rate limits, caching, query budgets and monitoring.
 
-## Important limitations before production
+## Operational probes\n\n- `GET /health` is a liveness probe only. It confirms that the handler responds; it does not assert that chain data is usable.\n- `GET /readyz` checks that a non-empty active-chain snapshot exists, the genesis hash matches the first block, and the tip height matches the block count. It is a lightweight readiness signal, not full consensus revalidation and not a check of peer quorum, disk durability, or external gateway health.\n- Keep probe endpoints on a private network or restrict them at the gateway. They reveal only a boolean status and no chain metadata.\n\n## Important limitations before production
 
 - The current transaction and address lookups scan block/UTXO data. They are
   correctness-oriented prototypes, not indexed high-volume queries.
