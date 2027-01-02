@@ -26,10 +26,10 @@ func TestInterruptedSyncNeverActivatesPartialChainAndCanRetry(t *testing.T) {
 
 	sourceChain := buildTestChain(t, 2, 0)
 	interrupted := &peer{
-		syncActive: true,
-		syncBlocks: append([]utxoblock.BlockV2(nil), sourceChain.Blocks[:2]...),
+		syncActive:   true,
+		syncBlocks:   append([]utxoblock.BlockV2(nil), sourceChain.Blocks[:2]...),
 		remoteHeight: 2,
-		remoteTip: sourceChain.Blocks[2].Hash,
+		remoteTip:    sourceChain.Blocks[2].Hash,
 	}
 
 	if node.completeSync(interrupted) {
@@ -45,10 +45,10 @@ func TestInterruptedSyncNeverActivatesPartialChainAndCanRetry(t *testing.T) {
 	// A reconnect starts a fresh per-peer staging session and must provide the
 	// complete Genesis-bound history before activation is considered.
 	reconnected := &peer{
-		syncActive: true,
-		syncBlocks: append([]utxoblock.BlockV2(nil), sourceChain.Blocks...),
+		syncActive:   true,
+		syncBlocks:   append([]utxoblock.BlockV2(nil), sourceChain.Blocks...),
 		remoteHeight: 2,
-		remoteTip: sourceChain.Blocks[2].Hash,
+		remoteTip:    sourceChain.Blocks[2].Hash,
 	}
 	if !node.completeSync(reconnected) {
 		t.Fatal("complete replay-valid sync was not accepted after interruption")
