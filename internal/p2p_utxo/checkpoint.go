@@ -106,11 +106,11 @@ type checkpointTempFile interface {
 }
 
 type checkpointFileOps struct {
-	mkdirAll  func(string, os.FileMode) error
+	mkdirAll   func(string, os.FileMode) error
 	createTemp func(string, string) (checkpointTempFile, error)
-	rename    func(string, string) error
-	remove    func(string) error
-	syncDir   func(string) error
+	rename     func(string, string) error
+	remove     func(string) error
+	syncDir    func(string) error
 }
 
 func defaultCheckpointFileOps() checkpointFileOps {
@@ -119,8 +119,8 @@ func defaultCheckpointFileOps() checkpointFileOps {
 		createTemp: func(dir, pattern string) (checkpointTempFile, error) {
 			return os.CreateTemp(dir, pattern)
 		},
-		rename: os.Rename,
-		remove: os.Remove,
+		rename:  os.Rename,
+		remove:  os.Remove,
 		syncDir: syncCheckpointDirectory,
 	}
 }
