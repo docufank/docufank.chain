@@ -121,17 +121,8 @@ func SaveSyncCheckpoint(path string, checkpoint *SyncCheckpoint) error {
 	if err := os.Rename(tempPath, path); err != nil {
 		return fmt.Errorf("atomically replace sync checkpoint: %w", err)
 	}
-	if dirFile, err := os.Open(dir); err == nil {
-		syncErr := dirFile.Sync()
-		closeErr := dirFile.Close()
-		if syncErr != nil {
-			return fmt.Errorf("sync checkpoint directory: %w", syncErr)
-		}
-		if closeErr != nil {
-			return fmt.Errorf("close checkpoint directory: %w", closeErr)
-		}
-	} else {
-		return fmt.Errorf("open checkpoint directory for sync: %w", err)
+	if err := syncCheckpointDirectory(dir); err != nil {
+		return fmt.Errorf("sync checkpoint directory: %w", err)
 	}
 	return nil
 }
