@@ -152,7 +152,7 @@ func TestProcessCrashDuringSyncRestartsFromLastCommittedChain(t *testing.T) {
 		t.Fatalf("node refused verified database after restart: %v", err)
 	}
 	defer restarted.Close()
-	sourceChain := buildTestChain(t, 3, 0)
+	sourceChain := buildDeterministicCrashRecoveryChain(t, 3)
 
 	// Exercise the actual handshake resume path after the child process exits.
 	serverConn, clientConn := net.Pipe()
