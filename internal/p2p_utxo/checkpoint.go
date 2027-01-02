@@ -134,16 +134,19 @@ func LoadSyncCheckpoint(path string) (*SyncCheckpoint, error) {
 	if path == "" {
 		return nil, errors.New("sync checkpoint path is empty")
 	}
-	info, err := os.Stat(path)
+	file, err := os.Open(path)
 	if err != nil {
-		return nil, fmt.Errorf("stat sync checkpoint: %w", err)
+		return nil, fmt.Errorf("open sync checkpoint: %w", err)
 	}
-	if info.Size() <= 0 || info.Size() > MaxSyncBytes+(1<<20) {
-		return nil, errors.New("sync checkpoint file size is invalid")
-	}
-	data, err := os.ReadFile(path)
+	defer file.Close()
+	// Bound the actual read rather than relying on a preceding Stat, which
+	// could become stale if another process replaces or grows the file.
+	data, err := io.ReadAll(io.LimitReader(file, MaxSyncBytes+(1<<20)+1))
 	if err != nil {
 		return nil, fmt.Errorf("read sync checkpoint: %w", err)
+	}
+	if len(data) == 0 || int64(len(data)) > MaxSyncBytes+(1<<20) {
+		return nil, errors.New("sync checkpoint file size is invalid")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
