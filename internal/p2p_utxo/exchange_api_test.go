@@ -89,3 +89,14 @@ func TestExchangeAPIRejectsInvalidBlockHeightAndAddress(t *testing.T) {
 		}
 	}
 }
+
+
+func TestExchangeAPIReadinessProbe(t *testing.T) {
+	handler := newTestExchangeHandler(t)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"ready":true`) {
+		t.Fatalf("readiness response = %d %s", response.Code, response.Body.String())
+	}
+}
+
