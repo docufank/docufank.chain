@@ -118,7 +118,9 @@ func (c *WithdrawalCoordinator) Request(idempotencyKey, destination string, amou
 		return cloneWithdrawal(existing), nil
 	}
 	now := c.now().UTC()
-	id := hex.EncodeToString(sum[:])
+	idMaterial := append([]byte(idempotencyKey+"\x00"), fingerprint...)
+	idSum := sha256.Sum256(idMaterial)
+	id := hex.EncodeToString(idSum[:])
 	request := WithdrawalRequest{
 		ID: id, IdempotencyKey: idempotencyKey, NetworkID: c.networkID,
 		Destination: destination, AmountDUF: amountDUF, RequestedBy: requestedBy,
