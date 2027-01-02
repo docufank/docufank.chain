@@ -1,6 +1,7 @@
 package p2p_utxo
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
