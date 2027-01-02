@@ -76,6 +76,7 @@ func NewExchangeAPIHandler(node *Node, token string) (http.Handler, error) {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", api.health)
+	mux.HandleFunc("GET /readyz", api.ready)
 	mux.HandleFunc("GET /v1/exchange/network", api.network)
 	mux.HandleFunc("GET /v1/exchange/chain", api.chain)
 	mux.HandleFunc("GET /v1/exchange/blocks", api.blocks)
@@ -116,6 +117,26 @@ func (a *ExchangeAPI) requireAuth(w http.ResponseWriter, r *http.Request) bool {
 
 func (a *ExchangeAPI) health(w http.ResponseWriter, _ *http.Request) {
 	writeExchangeJSON(w, http.StatusOK, map[string]any{"ok": true, "service": "docufank-utxo-v2-exchange-read-api"})
+}
+
+// ready reports whether the node has a minimally coherent active-chain
+// snapshot. It is a process/readiness signal, not a substitute for full
+// consensus validation or an external dependency check.
+func (a *ExchangeAPI) ready(w http.ResponseWriter, _ *http.Request) {
+	a.node.mu.RLock()
+	defer a.node.mu.RUnlock()
+	if a.node.db == nil || len(a.node.db.Blocks) == 0 {
+		writeExchangeJSON(w, http.StatusServiceUnavailable, map[string]any{"ready": false})
+		return
+	}
+	blocks := a.node.db.Blocks
+	tip := blocks[len(blocks)-1]
+	if a.node.db.GenesisHash == "" || blocks[0].Hash != a.node.db.GenesisHash ||
+		tip.Hash == "" || tip.Height != uint64(len(blocks)-1) {
+		writeExchangeJSON(w, http.StatusServiceUnavailable, map[string]any{"ready": false})
+		return
+	}
+	writeExchangeJSON(w, http.StatusOK, map[string]any{"ready": true})
 }
 
 func (a *ExchangeAPI) network(w http.ResponseWriter, r *http.Request) {
