@@ -78,9 +78,11 @@ func NewExchangeAPIHandler(node *Node, token string) (http.Handler, error) {
 	mux.HandleFunc("GET /health", api.health)
 	mux.HandleFunc("GET /v1/exchange/network", api.network)
 	mux.HandleFunc("GET /v1/exchange/chain", api.chain)
+	mux.HandleFunc("GET /v1/exchange/blocks", api.blocks)
 	mux.HandleFunc("GET /v1/exchange/block/{height}", api.block)
 	mux.HandleFunc("GET /v1/exchange/transaction/{txid}", api.transaction)
 	mux.HandleFunc("GET /v1/exchange/address/{address}/utxos", api.addressUTXOs)
+	mux.HandleFunc("GET /v1/exchange/address/{address}/transactions", api.addressTransactions)
 	return exchangeReadSecurityHeaders(newExchangeRateLimiter(120, time.Minute, 4096).Middleware(mux)), nil
 }
 
@@ -254,6 +256,110 @@ func (a *ExchangeAPI) addressUTXOs(w http.ResponseWriter, r *http.Request) {
 		"utxo_count":  len(entries),
 		"balance_duf": total,
 		"utxos":       entries,
+	})
+}
+
+
+func parseExchangePage(r *http.Request) (int, int, error) {
+	const defaultLimit = 25
+	const maxLimit = 100
+	limit := defaultLimit
+	offset := 0
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		value, err := strconv.Atoi(raw)
+		if err != nil || value < 1 || value > maxLimit {
+			return 0, 0, errors.New("limit must be between 1 and 100")
+		}
+		limit = value
+	}
+	if raw := r.URL.Query().Get("offset"); raw != "" {
+		value, err := strconv.Atoi(raw)
+		if err != nil || value < 0 {
+			return 0, 0, errors.New("offset must be a non-negative integer")
+		}
+		offset = value
+	}
+	return limit, offset, nil
+}
+
+func pageBounds(length, limit, offset int) (int, int) {
+	if offset >= length {
+		return length, length
+	}
+	end := offset + limit
+	if end < offset || end > length {
+		end = length
+	}
+	return offset, end
+}
+
+func (a *ExchangeAPI) blocks(w http.ResponseWriter, r *http.Request) {
+	if !a.requireAuth(w, r) {
+		return
+	}
+	limit, offset, err := parseExchangePage(r)
+	if err != nil {
+		writeExchangeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	a.node.mu.RLock()
+	defer a.node.mu.RUnlock()
+	if a.node.db == nil || len(a.node.db.Blocks) == 0 {
+		writeExchangeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "chain unavailable"})
+		return
+	}
+	blocks := a.node.db.Blocks
+	start, end := pageBounds(len(blocks), limit, offset)
+	items := make([]exchangeBlockResponse, 0, end-start)
+	tip := uint64(len(blocks)-1)
+	for index := start; index < end; index++ {
+		height := uint64(index)
+		items = append(items, exchangeBlockResponse{
+			Block: blocks[index], Confirmations: tip-height+1,
+		})
+	}
+	writeExchangeJSON(w, http.StatusOK, map[string]any{
+		"items": items, "limit": limit, "offset": offset, "total": len(blocks),
+	})
+}
+
+func (a *ExchangeAPI) addressTransactions(w http.ResponseWriter, r *http.Request) {
+	if !a.requireAuth(w, r) {
+		return
+	}
+	address := r.PathValue("address")
+	if !wallet.IsValidAddress(address) {
+		writeExchangeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid DOCUFANK address"})
+		return
+	}
+	limit, offset, err := parseExchangePage(r)
+	if err != nil {
+		writeExchangeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	tip, err := a.syncIndex()
+	if err != nil {
+		writeExchangeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "address index unavailable"})
+		return
+	}
+	records := a.indexer.AddressTransactions(address)
+	start, end := pageBounds(len(records), limit, offset)
+	items := make([]exchangeTransactionResponse, 0, end-start)
+	for _, record := range records[start:end] {
+		txid, idErr := record.Transaction.ID()
+		if idErr != nil {
+			writeExchangeJSON(w, http.StatusInternalServerError, map[string]string{"error": "indexed transaction ID invalid"})
+			return
+		}
+		items = append(items, exchangeTransactionResponse{
+			TxID: strings.ToLower(txid), Transaction: record.Transaction,
+			BlockHash: record.BlockHash, BlockHeight: record.BlockHeight,
+			Confirmations: tip-record.BlockHeight+1,
+		})
+	}
+	writeExchangeJSON(w, http.StatusOK, map[string]any{
+		"address": address, "items": items, "limit": limit,
+		"offset": offset, "total": len(records),
 	})
 }
 
