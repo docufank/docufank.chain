@@ -10,11 +10,53 @@ import (
 	"testing"
 	"time"
 
+	"github.com/docufank/docufank.chain/internal/monetary"
 	"github.com/docufank/docufank.chain/internal/storage"
+	"github.com/docufank/docufank.chain/internal/utxo"
 	"github.com/docufank/docufank.chain/internal/utxoblock"
 )
 
 const crashHelperEnv = "DOCUFANK_P2P_CRASH_HELPER"
+
+
+// buildDeterministicCrashRecoveryChain creates the same test history in the
+// child and parent processes. It deliberately avoids random miner keys and
+// wall-clock timestamps so the persisted checkpoint tip is reproducible.
+func buildDeterministicCrashRecoveryChain(t *testing.T, count int) *storage.DatabaseV2 {
+	t.Helper()
+	genesis, err := storage.NewDatabaseV2()
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocks := []utxoblock.BlockV2{genesis.Blocks[0]}
+	for height := 1; height <= count; height++ {
+		reward, err := monetary.Subsidy(height)
+		if err != nil {
+			t.Fatal(err)
+		}
+		coinbase := utxo.Transaction{
+			Version:  1,
+			Coinbase: true,
+			Inputs:   []utxo.TxInput{},
+			Outputs:  []utxo.TxOutput{{Value: reward, Address: utxoblock.GenesisWalletAddress}},
+		}
+		previous := blocks[len(blocks)-1]
+		block, err := utxoblock.NewBlockV2(uint64(height), previous.Hash, []utxo.Transaction{coinbase}, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		block.Timestamp = 1_700_000_000 + int64(height)
+		if err := block.Mine(); err != nil {
+			t.Fatal(err)
+		}
+		blocks = append(blocks, *block)
+	}
+	db, err := storage.BuildDatabaseV2FromBlocks(blocks, storage.ConsensusDifficultyRuleV2)
+	if err != nil {
+		t.Fatalf("build deterministic crash-recovery chain: %v", err)
+	}
+	return db
+}
 
 // TestCrashRecoveryHelperProcess is launched as a separate OS process by the
 // parent test. It exits without running defers after staging an incomplete
@@ -34,7 +76,7 @@ func TestCrashRecoveryHelperProcess(t *testing.T) {
 		os.Exit(32)
 	}
 
-	sourceChain := buildTestChain(t, 3, 0)
+	sourceChain := buildDeterministicCrashRecoveryChain(t, 3)
 	staged := append([]utxoblock.BlockV2(nil), sourceChain.Blocks[:2]...)
 	checkpoint := &SyncCheckpoint{
 		Version:      SyncCheckpointVersion,
