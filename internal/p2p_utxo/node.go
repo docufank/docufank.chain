@@ -778,7 +778,7 @@ func (n *Node) handleMessage(p *peer, message Message) bool {
 		nextHeight := uint64(len(candidateBlocks))
 		checkpoint := &SyncCheckpoint{
 			Version: SyncCheckpointVersion, NetworkID: NetworkID,
-			GenesisHash: utxoblock.GenesisHashV2,
+			GenesisHash:  utxoblock.GenesisHashV2,
 			RemoteHeight: p.remoteHeight, RemoteTip: p.remoteTip,
 			NextHeight: nextHeight, Blocks: candidateBlocks,
 		}
