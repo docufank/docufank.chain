@@ -844,9 +844,11 @@ func (n *Node) completeSync(p *peer) bool {
 		return false
 	}
 	n.db = candidate
-	if err := DeleteSyncCheckpoint(n.path + ".sync-checkpoint"); err != nil {
-		return false
-	}
+	// Chain activation is already durably committed. Checkpoint cleanup is
+	// housekeeping: a failed unlink must not report sync failure or roll back
+	// the now-active, fully replay-validated chain. A later handshake will
+	// reject a checkpoint whose remote tip no longer matches.
+	_ = DeleteSyncCheckpoint(n.path + ".sync-checkpoint")
 
 	pending := n.mempool.Drain()
 	for _, transaction := range pending {
