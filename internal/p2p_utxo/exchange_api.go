@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/docufank/docufank.chain/internal/storage"
 	"github.com/docufank/docufank.chain/internal/utxo"
@@ -80,7 +81,7 @@ func NewExchangeAPIHandler(node *Node, token string) (http.Handler, error) {
 	mux.HandleFunc("GET /v1/exchange/block/{height}", api.block)
 	mux.HandleFunc("GET /v1/exchange/transaction/{txid}", api.transaction)
 	mux.HandleFunc("GET /v1/exchange/address/{address}/utxos", api.addressUTXOs)
-	return exchangeReadSecurityHeaders(mux), nil
+	return exchangeReadSecurityHeaders(newExchangeRateLimiter(120, time.Minute, 4096).Middleware(mux)), nil
 }
 
 func exchangeReadSecurityHeaders(next http.Handler) http.Handler {
