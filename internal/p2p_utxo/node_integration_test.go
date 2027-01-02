@@ -397,7 +397,7 @@ func TestThreeNodesConvergeOnSameChainWithSeparateDatabases(t *testing.T) {
 		if err := storage.SaveV2(path, db); err != nil {
 			t.Fatalf("persist %s genesis: %v", name, err)
 		}
-		node, err := NewNode(db, path, nil)
+		node, err := NewNode(db, path, storage.ConsensusDifficultyRuleV2)
 		if err != nil {
 			t.Fatalf("create %s node: %v", name, err)
 		}
@@ -460,6 +460,20 @@ func TestThreeNodesConvergeOnSameChainWithSeparateDatabases(t *testing.T) {
 		node.mu.RUnlock()
 		if tip != sourceChain.Blocks[2].Hash {
 			t.Fatalf("%s tip = %s, want source tip %s", name, tip, sourceChain.Blocks[2].Hash)
+		}
+		path := filepath.Join(t.TempDir(), name+"-verified.json")
+		node.mu.RLock()
+		snapshot := node.db
+		node.mu.RUnlock()
+		if err := storage.SaveV2(path, snapshot); err != nil {
+			t.Fatalf("%s persist converged chain: %v", name, err)
+		}
+		reloaded, _, err := storage.LoadV2Verified(path, storage.ConsensusDifficultyRuleV2)
+		if err != nil {
+			t.Fatalf("%s persisted chain failed replay: %v", name, err)
+		}
+		if reloaded.Blocks[2].Hash != sourceChain.Blocks[2].Hash {
+			t.Fatalf("%s restart snapshot does not retain converged tip", name)
 		}
 	}
 }
