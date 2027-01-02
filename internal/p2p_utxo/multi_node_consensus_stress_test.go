@@ -23,7 +23,7 @@ func TestMultiNodeConsensusStressConcurrentPeerFanIn(t *testing.T) {
 	if err := storage.SaveV2(hubPath, genesis); err != nil {
 		t.Fatal(err)
 	}
-	hub, err := NewNode(genesis, hubPath, nil)
+	hub, err := NewNode(genesis, hubPath, storage.ConsensusDifficultyRuleV2)
 	if err != nil {
 		t.Fatal(err)
 	}
