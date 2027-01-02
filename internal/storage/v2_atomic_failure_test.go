@@ -121,6 +121,7 @@ func TestSaveV2DirectorySyncFailureReportsUncertainDurability(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	next.UTXOs[0].Output.Value++
 	data, err := json.MarshalIndent(next, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -136,7 +137,8 @@ func TestSaveV2DirectorySyncFailureReportsUncertainDurability(t *testing.T) {
 	if err != nil {
 		t.Fatalf("renamed database is not readable: %v", err)
 	}
-	if loaded.GenesisHash != next.GenesisHash {
+	if loaded.GenesisHash != next.GenesisHash ||
+		loaded.UTXOs[0].Output.Value != next.UTXOs[0].Output.Value {
 		t.Fatal("expected new database to be visible after successful rename")
 	}
 }
