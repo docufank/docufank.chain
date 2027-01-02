@@ -51,7 +51,7 @@ func TestCrashRecoveryHelperProcess(t *testing.T) {
 
 	partial := &peer{
 		syncActive:   true,
-		syncBlocks:   append([]utxoblock.BlockV2(nil), staged.Blocks...),
+		syncBlocks:   append([]utxoblock.BlockV2(nil), staged...),
 		remoteHeight: checkpoint.RemoteHeight,
 		remoteTip:    checkpoint.RemoteTip,
 	}
@@ -118,7 +118,7 @@ func TestProcessCrashDuringSyncRestartsFromLastCommittedChain(t *testing.T) {
 	p := &peer{conn: serverConn}
 	type wireResult struct {
 		message Message
-		err error
+		err     error
 	}
 	wire := make(chan wireResult, 8)
 	go func() {
