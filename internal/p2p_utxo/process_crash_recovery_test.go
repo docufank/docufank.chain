@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -111,6 +110,7 @@ func TestProcessCrashDuringSyncRestartsFromLastCommittedChain(t *testing.T) {
 		t.Fatalf("node refused verified database after restart: %v", err)
 	}
 	defer restarted.Close()
+	sourceChain := buildTestChain(t, 3, 0)
 
 	// Exercise the actual handshake resume path after the child process exits.
 	serverConn, clientConn := net.Pipe()
@@ -153,13 +153,17 @@ func TestProcessCrashDuringSyncRestartsFromLastCommittedChain(t *testing.T) {
 		}
 	}
 	remoteVersion := VersionPayload{
-		NetworkID: NetworkID, ProtocolVersion: ProtocolVersion,
-		MinProtocolVersion: MinProtocolVersion, GenesisHash: genesis.GenesisHash,
-		Height: uint64(len(sourceChain.Blocks) - 1),
-		Tip: sourceChain.Blocks[len(sourceChain.Blocks)-1].Hash,
+		NetworkID:          NetworkID,
+		ProtocolVersion:    ProtocolVersion,
+		MinProtocolVersion: MinProtocolVersion,
+		GenesisHash:        genesis.GenesisHash,
+		Height:             uint64(len(sourceChain.Blocks) - 1),
+		Tip:                sourceChain.Blocks[len(sourceChain.Blocks)-1].Hash,
 	}
 	versionPayload, err := json.Marshal(remoteVersion)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !restarted.handleMessage(p, Message{Type: "version", Payload: versionPayload}) {
 		t.Fatal("restarted node rejected remote version")
 	}
@@ -171,12 +175,16 @@ func TestProcessCrashDuringSyncRestartsFromLastCommittedChain(t *testing.T) {
 	readWire("getpeers")
 	requestMessage := readWire("getblocks")
 	var request GetBlocksPayload
-	if err := strictJSON(requestMessage.Payload, &request); err != nil { t.Fatal(err) }
+	if err := strictJSON(requestMessage.Payload, &request); err != nil {
+		t.Fatal(err)
+	}
 	if request.From != checkpoint.NextHeight {
 		t.Fatalf("restart requested height %d, want checkpoint resume height %d", request.From, checkpoint.NextHeight)
 	}
 	blocksPayload, err := json.Marshal(BlocksPayload{Blocks: sourceChain.Blocks[request.From:]})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !restarted.handleMessage(p, Message{Type: "blocks", Payload: blocksPayload}) {
 		t.Fatal("restarted node rejected remaining block batch")
 	}
