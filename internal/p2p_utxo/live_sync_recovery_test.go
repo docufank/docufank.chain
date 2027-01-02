@@ -131,8 +131,8 @@ func TestLiveSyncInterruptedMidBatchRecoversAfterReconnect(t *testing.T) {
 	}
 
 	// A failed first session must not activate an incomplete chain.
-	if got := client.Height(); got != 0 && got != uint64(MaxBlockBatch) {
-		t.Fatalf("unexpected active height during interrupted sync: %d", got)
+	if got := client.Height(); got != 0 {
+		t.Fatalf("partial sync changed active height to %d; want Genesis height 0", got)
 	}
 	// The reconnect loop must establish a fresh session and replay the complete
 	// chain from Genesis before committing the remote tip.
