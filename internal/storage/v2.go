@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -213,42 +214,69 @@ func SaveV2(path string, db *DatabaseV2) error {
 		return fmt.Errorf("encode V2 database: %w", err)
 	}
 
+	return saveV2Atomic(path, data, defaultV2FileOps())
+}
+
+type v2TempFile interface {
+	Name() string
+	Chmod(os.FileMode) error
+	Write([]byte) (int, error)
+	Sync() error
+	Close() error
+}
+
+type v2FileOps struct {
+	mkdirAll   func(string, os.FileMode) error
+	createTemp func(string, string) (v2TempFile, error)
+	rename     func(string, string) error
+	remove     func(string) error
+	syncDir    func(string) error
+}
+
+func defaultV2FileOps() v2FileOps {
+	return v2FileOps{
+		mkdirAll: os.MkdirAll,
+		createTemp: func(dir, pattern string) (v2TempFile, error) {
+			return os.CreateTemp(dir, pattern)
+		},
+		rename:  os.Rename,
+		remove:  os.Remove,
+		syncDir: syncV2StorageDirectory,
+	}
+}
+
+func saveV2Atomic(path string, data []byte, ops v2FileOps) error {
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := ops.mkdirAll(dir, 0700); err != nil {
 		return fmt.Errorf("create storage directory: %w", err)
 	}
-
-	temp, err := os.CreateTemp(dir, filepath.Base(path)+".tmp-*")
+	temp, err := ops.createTemp(dir, filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return fmt.Errorf("create temporary V2 database: %w", err)
 	}
-
 	tempPath := temp.Name()
-	defer os.Remove(tempPath)
-
+	defer func() { _ = ops.remove(tempPath) }()
 	if err := temp.Chmod(0600); err != nil {
-		temp.Close()
+		_ = temp.Close()
 		return fmt.Errorf("set V2 database permissions: %w", err)
 	}
-
 	if _, err := temp.Write(data); err != nil {
-		temp.Close()
+		_ = temp.Close()
 		return fmt.Errorf("write V2 database: %w", err)
 	}
-
 	if err := temp.Sync(); err != nil {
-		temp.Close()
+		_ = temp.Close()
 		return fmt.Errorf("sync V2 database: %w", err)
 	}
-
 	if err := temp.Close(); err != nil {
 		return fmt.Errorf("close V2 database: %w", err)
 	}
-
-	if err := os.Rename(tempPath, path); err != nil {
+	if err := ops.rename(tempPath, path); err != nil {
 		return fmt.Errorf("replace V2 database: %w", err)
 	}
-
+	if err := ops.syncDir(dir); err != nil {
+		return fmt.Errorf("sync V2 storage directory: %w", err)
+	}
 	return nil
 }
 
@@ -305,6 +333,9 @@ func InitializeV2(path string) (*DatabaseV2, error) {
 		os.Remove(path)
 		return nil, fmt.Errorf("close initial V2 database: %w", err)
 	}
+	if err := syncV2StorageDirectory(dir); err != nil {
+		return nil, fmt.Errorf("sync initial V2 storage directory: %w", err)
+	}
 
 	return db, nil
 }
@@ -325,6 +356,13 @@ func LoadV2(path string) (*DatabaseV2, error) {
 
 	if err := decoder.Decode(&db); err != nil {
 		return nil, fmt.Errorf("decode V2 database: %w", err)
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return nil, errors.New("V2 database contains multiple JSON values")
+		}
+		return nil, fmt.Errorf("decode trailing V2 database data: %w", err)
 	}
 
 	if err := db.Validate(); err != nil {

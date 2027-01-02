@@ -44,6 +44,9 @@ func validateAndApply(
 	if t.Coinbase {
 		return 0, fmt.Errorf("coinbase is not a regular transaction")
 	}
+	if t.ExtraNonce != 0 {
+		return 0, fmt.Errorf("extra nonce is reserved for coinbase transactions")
+	}
 
 	if t.Version == 0 {
 		return 0, fmt.Errorf("invalid transaction version")

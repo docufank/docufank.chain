@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -162,5 +163,44 @@ func TestSaveV2DoesNotLeaveTemporaryFiles(t *testing.T) {
 
 	if len(entries) != 1 {
 		t.Fatalf("expected only database file, found %d files", len(entries))
+	}
+}
+
+func TestLoadV2RejectsTrailingJSONValues(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "docufank-v2.json")
+	db, err := NewDatabaseV2()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = append(data, []byte(" {}")...)
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadV2(path); err == nil {
+		t.Fatal("database with trailing JSON value was accepted")
+	}
+}
+
+func TestSaveV2RepeatedAtomicReplacementRemainsReadable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "docufank-v2.json")
+	for i := 0; i < 12; i++ {
+		db, err := NewDatabaseV2()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := SaveV2(path, db); err != nil {
+			t.Fatalf("replacement %d failed: %v", i, err)
+		}
+		loaded, err := LoadV2(path)
+		if err != nil {
+			t.Fatalf("database unreadable after replacement %d: %v", i, err)
+		}
+		if err := loaded.Validate(); err != nil {
+			t.Fatalf("database invalid after replacement %d: %v", i, err)
+		}
 	}
 }

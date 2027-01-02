@@ -1,0 +1,83 @@
+name: Polyglot SDK CI
+
+on:
+  push:
+    branches:
+      - "feat/polyglot-financial-platform"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: polyglot-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go-institutional:
+    name: Go institutional registry and SDK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache: true
+      - run: go test ./pkg/institutional/...
+      - run: go test -race ./pkg/institutional/...
+      - run: go vet ./pkg/institutional/...
+
+  python-research:
+    name: Python research analytics
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run standard-library tests
+        working-directory: research/python
+        env:
+          PYTHONPATH: src
+        run: python -m unittest discover -s tests -v
+
+  ruby-integration:
+    name: Ruby sandbox integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - name: Run Minitest
+        working-directory: integrations/ruby
+        run: ruby -Ilib test/test_institutional.rb
+
+  rust-primitives:
+    name: Rust fixed-point primitives
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --manifest-path crates/financial-primitives/Cargo.toml -- --check
+      - run: cargo test --manifest-path crates/financial-primitives/Cargo.toml
+
+  typescript-sdk:
+    name: TypeScript API contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install TypeScript
+        working-directory: sdk/typescript
+        run: npm install --no-audit --no-fund
+      - name: Type-check SDK
+        working-directory: sdk/typescript
+        run: npm run typecheck
