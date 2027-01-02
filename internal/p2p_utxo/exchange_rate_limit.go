@@ -17,12 +17,12 @@ type exchangeRateWindow struct {
 // ExchangeRateLimiter is a bounded, process-local fixed-window limiter.
 // It is an application safety control, not a replacement for an edge gateway.
 type ExchangeRateLimiter struct {
-	mu        sync.Mutex
-	limit     int
-	window    time.Duration
-	maxKeys   int
-	now       func() time.Time
-	clients   map[string]exchangeRateWindow
+	mu      sync.Mutex
+	limit   int
+	window  time.Duration
+	maxKeys int
+	now     func() time.Time
+	clients map[string]exchangeRateWindow
 }
 
 func newExchangeRateLimiter(limit int, window time.Duration, maxKeys int) *ExchangeRateLimiter {
