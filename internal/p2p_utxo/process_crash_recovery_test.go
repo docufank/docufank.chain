@@ -1,11 +1,15 @@
 package p2p_utxo
 
 import (
+	"bufio"
+	"encoding/json"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/docufank/docufank.chain/internal/storage"
 	"github.com/docufank/docufank.chain/internal/utxoblock"
@@ -31,15 +35,16 @@ func TestCrashRecoveryHelperProcess(t *testing.T) {
 		os.Exit(32)
 	}
 
-	staged := buildTestChain(t, 1, 0)
+	sourceChain := buildTestChain(t, 3, 0)
+	staged := append([]utxoblock.BlockV2(nil), sourceChain.Blocks[:2]...)
 	checkpoint := &SyncCheckpoint{
 		Version:      SyncCheckpointVersion,
 		NetworkID:    NetworkID,
 		GenesisHash:  db.GenesisHash,
-		RemoteHeight: 3,
-		RemoteTip:    strings.Repeat("f", 64),
-		NextHeight:   uint64(len(staged.Blocks)),
-		Blocks:       append([]utxoblock.BlockV2(nil), staged.Blocks...),
+		RemoteHeight: uint64(len(sourceChain.Blocks) - 1),
+		RemoteTip:    sourceChain.Blocks[len(sourceChain.Blocks)-1].Hash,
+		NextHeight:   uint64(len(staged)),
+		Blocks:       append([]utxoblock.BlockV2(nil), staged...),
 	}
 	if err := SaveSyncCheckpoint(path+".sync-checkpoint", checkpoint); err != nil {
 		os.Exit(33)
@@ -107,15 +112,78 @@ func TestProcessCrashDuringSyncRestartsFromLastCommittedChain(t *testing.T) {
 	}
 	defer restarted.Close()
 
-	sourceChain := buildTestChain(t, 3, 0)
-	retry := &peer{
-		syncActive:   true,
-		syncBlocks:   append([]utxoblock.BlockV2(nil), sourceChain.Blocks...),
-		remoteHeight: uint64(len(sourceChain.Blocks) - 1),
-		remoteTip:    sourceChain.Blocks[len(sourceChain.Blocks)-1].Hash,
+	// Exercise the actual handshake resume path after the child process exits.
+	serverConn, clientConn := net.Pipe()
+	defer clientConn.Close()
+	p := &peer{conn: serverConn}
+	type wireResult struct {
+		message Message
+		err error
 	}
-	if !restarted.completeSync(retry) {
-		t.Fatal("fresh complete sync was not accepted after process restart")
+	wire := make(chan wireResult, 8)
+	go func() {
+		defer serverConn.Close()
+		scanner := bufio.NewScanner(clientConn)
+		for scanner.Scan() {
+			var message Message
+			if err := strictJSON(scanner.Bytes(), &message); err != nil {
+				wire <- wireResult{err: err}
+				return
+			}
+			wire <- wireResult{message: message}
+		}
+		if err := scanner.Err(); err != nil {
+			wire <- wireResult{err: err}
+		}
+	}()
+	readWire := func(want string) Message {
+		t.Helper()
+		select {
+		case got := <-wire:
+			if got.err != nil {
+				t.Fatalf("read %s: %v", want, got.err)
+			}
+			if got.message.Type != want {
+				t.Fatalf("wire message = %q, want %q", got.message.Type, want)
+			}
+			return got.message
+		case <-time.After(3 * time.Second):
+			t.Fatalf("timed out waiting for %s", want)
+			return Message{}
+		}
+	}
+	remoteVersion := VersionPayload{
+		NetworkID: NetworkID, ProtocolVersion: ProtocolVersion,
+		MinProtocolVersion: MinProtocolVersion, GenesisHash: genesis.GenesisHash,
+		Height: uint64(len(sourceChain.Blocks) - 1),
+		Tip: sourceChain.Blocks[len(sourceChain.Blocks)-1].Hash,
+	}
+	versionPayload, err := json.Marshal(remoteVersion)
+	if err != nil { t.Fatal(err) }
+	if !restarted.handleMessage(p, Message{Type: "version", Payload: versionPayload}) {
+		t.Fatal("restarted node rejected remote version")
+	}
+	readWire("verack")
+	ackPayload, _ := json.Marshal(map[string]bool{"accepted": true})
+	if !restarted.handleMessage(p, Message{Type: "verack", Payload: ackPayload}) {
+		t.Fatal("restarted node did not resume after verack")
+	}
+	readWire("getpeers")
+	requestMessage := readWire("getblocks")
+	var request GetBlocksPayload
+	if err := strictJSON(requestMessage.Payload, &request); err != nil { t.Fatal(err) }
+	if request.From != checkpoint.NextHeight {
+		t.Fatalf("restart requested height %d, want checkpoint resume height %d", request.From, checkpoint.NextHeight)
+	}
+	blocksPayload, err := json.Marshal(BlocksPayload{Blocks: sourceChain.Blocks[request.From:]})
+	if err != nil { t.Fatal(err) }
+	if !restarted.handleMessage(p, Message{Type: "blocks", Payload: blocksPayload}) {
+		t.Fatal("restarted node rejected remaining block batch")
+	}
+	readWire("getblocks")
+	donePayload, _ := json.Marshal(map[string]bool{"complete": true})
+	if !restarted.handleMessage(p, Message{Type: "syncdone", Payload: donePayload}) {
+		t.Fatal("restarted node failed full sync activation")
 	}
 
 	finalDB, _, err := storage.LoadV2Verified(databasePath, storage.ConsensusDifficultyRuleV2)
