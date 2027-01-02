@@ -39,14 +39,35 @@ All /v1/exchange/* endpoints require Authorization: Bearer <token>.
 | GET | /health | Process-level liveness only; no authentication |
 | GET | /v1/exchange/network | Network ID, protocol, genesis hash and unit metadata |
 | GET | /v1/exchange/chain | Active tip, height, UTXO count and issued supply in duf |
-| GET | /v1/exchange/block/{height} | Block data and active-chain confirmations |
+| GET | /v1/exchange/blocks?limit=25&offset=0 | Bounded block listing with pagination |\n| GET | /v1/exchange/block/{height} | Block data and active-chain confirmations |
 | GET | /v1/exchange/transaction/{txid} | Find a transaction in the active chain and return confirmations |
-| GET | /v1/exchange/address/{address}/utxos | Current unspent outputs and balance in duf |
+| GET | /v1/exchange/address/{address}/utxos | Current unspent outputs and balance in duf |\n| GET | /v1/exchange/address/{address}/transactions?limit=25&offset=0 | Address transaction history with pagination |
 
 A transaction not found in the active chain returns 404. A transaction included
 in a block on a side branch is not reported as confirmed. Confirmations are
 computed from the current active tip and can decrease after a reorganization;
 exchange crediting logic must therefore be reorg-aware and idempotent.
+
+
+## Explorer query behavior
+
+The read API now supports block listing and address transaction history.
+Pagination accepts `limit` from 1 through 100 and a non-negative `offset`;
+the default is 25 records from offset 0. Invalid values return HTTP 400.
+Responses include `items`, `limit`, `offset`, and `total`.
+
+Address history includes transactions that either create an output for the
+address or spend an output previously controlled by the address. Results are
+ordered newest block first. The current implementation derives history by
+scanning the sidecar transaction index; it is a correctness-first development
+implementation and is not suitable for high-volume public traffic. A dedicated
+persisted address-history index with incremental journal updates is still
+required before production-scale explorer deployment.
+
+The `/v1/exchange/blocks` and address-history routes require the same bearer
+authentication as other exchange routes. They are not a public anonymous RPC
+contract. A future public explorer should use a separately deployed read-only
+gateway with independent rate limits, caching, query budgets and monitoring.
 
 ## Important limitations before production
 
