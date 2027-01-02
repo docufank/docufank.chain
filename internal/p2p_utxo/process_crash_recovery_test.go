@@ -18,7 +18,6 @@ import (
 
 const crashHelperEnv = "DOCUFANK_P2P_CRASH_HELPER"
 
-
 // buildDeterministicCrashRecoveryChain creates the same test history in the
 // child and parent processes. It deliberately avoids random miner keys and
 // wall-clock timestamps so the persisted checkpoint tip is reproducible.
