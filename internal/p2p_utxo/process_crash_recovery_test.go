@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/docufank/docufank.chain/internal/storage"
@@ -30,19 +31,32 @@ func TestCrashRecoveryHelperProcess(t *testing.T) {
 		os.Exit(32)
 	}
 
+	staged := buildTestChain(t, 1, 0)
+	checkpoint := &SyncCheckpoint{
+		Version:      SyncCheckpointVersion,
+		NetworkID:    NetworkID,
+		GenesisHash:  db.GenesisHash,
+		RemoteHeight: 3,
+		RemoteTip:    strings.Repeat("f", 64),
+		NextHeight:   uint64(len(staged.Blocks)),
+		Blocks:       append([]utxoblock.BlockV2(nil), staged.Blocks...),
+	}
+	if err := SaveSyncCheckpoint(path+".sync-checkpoint", checkpoint); err != nil {
+		os.Exit(33)
+	}
+
 	partial := &peer{
 		syncActive:   true,
-		syncBlocks:   append([]utxoblock.BlockV2(nil), db.Blocks...),
-		remoteHeight: uint64(len(db.Blocks) + 2),
-		remoteTip:    "intentionally-unavailable-tip",
+		syncBlocks:   append([]utxoblock.BlockV2(nil), staged.Blocks...),
+		remoteHeight: checkpoint.RemoteHeight,
+		remoteTip:    checkpoint.RemoteTip,
 	}
 	node.peersMu.Lock()
 	node.peers["crash-test"] = partial
 	node.peersMu.Unlock()
 
-	// Deliberately bypass Node.Close and all deferred cleanup: the operating
-	// system terminates this test process while uncommitted sync data is only
-	// in memory.
+	// The database remains at Genesis, while a durable but incomplete sync
+	// checkpoint survives the abrupt process exit without Node.Close.
 	os.Exit(23)
 }
 
@@ -70,8 +84,15 @@ func TestProcessCrashDuringSyncRestartsFromLastCommittedChain(t *testing.T) {
 		t.Fatalf("crash helper exit = %v, output=%s; want deliberate exit code 23", runErr, output)
 	}
 
-	// A process restart must see exactly the last committed database, not the
-	// child's incomplete in-memory staging session.
+	// A process restart must see the last committed database plus the last
+	// durable incomplete checkpoint—not an activated partial chain.
+	checkpoint, err := LoadSyncCheckpoint(databasePath + ".sync-checkpoint")
+	if err != nil {
+		t.Fatalf("durable checkpoint did not survive abrupt process exit: %v", err)
+	}
+	if checkpoint.NextHeight != 2 || checkpoint.RemoteHeight != 3 {
+		t.Fatalf("unexpected recovered checkpoint progress: next=%d remote=%d", checkpoint.NextHeight, checkpoint.RemoteHeight)
+	}
 	recovered, _, err := storage.LoadV2Verified(databasePath, storage.ConsensusDifficultyRuleV2)
 	if err != nil {
 		t.Fatalf("database is not replay-valid after abrupt process exit: %v", err)
