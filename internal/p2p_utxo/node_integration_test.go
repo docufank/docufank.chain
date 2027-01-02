@@ -382,3 +382,84 @@ func TestMinedBlockRelaysToPeer(t *testing.T) {
 		t.Fatal("remote node did not persist the relayed block")
 	}
 }
+
+func TestThreeNodesConvergeOnSameChainWithSeparateDatabases(t *testing.T) {
+	// Three independent node instances start from separate Genesis databases.
+	// Bootstrap mines a longer chain; the other two must independently sync it.
+	sourceChain := buildTestChain(t, 2, 0)
+	makeNode := func(name string) *Node {
+		t.Helper()
+		db, err := storage.NewDatabaseV2()
+		if err != nil {
+			t.Fatalf("create %s database: %v", name, err)
+		}
+		path := filepath.Join(t.TempDir(), name+".json")
+		if err := storage.SaveV2(path, db); err != nil {
+			t.Fatalf("persist %s genesis: %v", name, err)
+		}
+		node, err := NewNode(db, path, nil)
+		if err != nil {
+			t.Fatalf("create %s node: %v", name, err)
+		}
+		t.Cleanup(func() { _ = node.Close() })
+		return node
+	}
+
+	sourcePath := filepath.Join(t.TempDir(), "source.json")
+	if err := storage.SaveV2(sourcePath, sourceChain); err != nil {
+		t.Fatal(err)
+	}
+	source, err := NewNode(sourceChain, sourcePath, storage.ConsensusDifficultyRuleV2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = source.Close() })
+
+	middle := makeNode("middle")
+	joining := makeNode("joining")
+
+	if err := source.Listen("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	source.peersMu.Lock()
+	sourceAddress := source.listener.Addr().String()
+	source.peersMu.Unlock()
+
+	if err := middle.Listen("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := middle.AddSeed(sourceAddress); err != nil {
+		t.Fatal(err)
+	}
+	waitForPeerCount(t, middle, 1, 5*time.Second)
+
+	middle.peersMu.Lock()
+	middleAddress := middle.listener.Addr().String()
+	middle.peersMu.Unlock()
+	if err := joining.Listen("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := joining.Connect(middleAddress); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(12 * time.Second)
+	for time.Now().Before(deadline) {
+		if middle.Height() == 2 && joining.Height() == 2 &&
+			middle.Peers() >= 1 && joining.Peers() >= 1 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	for name, node := range map[string]*Node{"middle": middle, "joining": joining} {
+		if got := node.Height(); got != 2 {
+			t.Fatalf("%s height = %d, want 2", name, got)
+		}
+		node.mu.RLock()
+		tip := node.db.Blocks[len(node.db.Blocks)-1].Hash
+		node.mu.RUnlock()
+		if tip != sourceChain.Blocks[2].Hash {
+			t.Fatalf("%s tip = %s, want source tip %s", name, tip, sourceChain.Blocks[2].Hash)
+		}
+	}
+}
