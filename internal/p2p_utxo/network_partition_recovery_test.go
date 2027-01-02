@@ -34,7 +34,7 @@ func TestNetworkPartitionRejoinsAndAdoptsHigherWorkAfterSeedRestart(t *testing.T
 	address := remote.listener.Addr().String()
 	remote.peersMu.Unlock()
 
-	client, err := NewNode(clientGenesis, clientPath, nil)
+	client, err := NewNode(clientGenesis, clientPath, storage.ConsensusDifficultyRuleV2)
 	if err != nil {
 		t.Fatal(err)
 	}
