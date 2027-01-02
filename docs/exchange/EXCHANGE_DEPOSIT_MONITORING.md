@@ -122,3 +122,32 @@ idempotency, reorg reversal, restart recovery, corrupt snapshot fail-closed,
 concurrent duplicate submissions, restart recovery, reorg detection after
 restart, and re-confirmation after a repeated reorg.
 These tests do not establish multi-process or production durability.
+
+
+## Phase 4D: exchange API request controls
+
+The authenticated read API now applies a bounded process-local fixed-window
+rate limit before serving health and exchange routes:
+
+- default budget: 120 requests per direct client address per minute;
+- tracked client state is capped at 4,096 entries and expired windows are
+  reclaimed during requests;
+- excess requests receive HTTP 429 and a `Retry-After` header;
+- the limiter uses the socket peer address and deliberately does not trust
+  caller-supplied `X-Forwarded-For` values.
+
+This is a per-process abuse-control layer only. Behind a reverse proxy, the
+socket peer may be the proxy; configure equivalent or stronger limits at the
+trusted edge. Do not enable forwarded-address parsing without an explicit
+trusted-proxy allowlist. The in-memory budget resets on restart and is not
+shared across replicas. It does not provide DDoS protection, identity-based
+quotas, distributed fairness, or production availability guarantees.
+
+### Phase 4D verification boundary
+
+Unit tests cover fixed-window reset, bounded client-state reclamation,
+concurrent requests, HTTP 429 responses, and retry hints. GitHub Actions must
+still execute the repository's complete test, race, vet, and cross-platform
+checks for the commit. The API remains a read-only prototype; this phase does
+not implement webhook delivery, a durable transactional outbox, withdrawals,
+custody, partner certification, or production deployment.
