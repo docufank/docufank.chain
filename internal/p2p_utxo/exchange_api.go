@@ -280,7 +280,6 @@ func (a *ExchangeAPI) addressUTXOs(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-
 func parseExchangePage(r *http.Request) (int, int, error) {
 	const defaultLimit = 25
 	const maxLimit = 100
