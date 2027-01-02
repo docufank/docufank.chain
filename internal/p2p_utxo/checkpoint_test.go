@@ -91,6 +91,12 @@ func TestLoadSyncCheckpointRejectsUnknownFieldsAndCorruption(t *testing.T) {
 	if _, err := LoadSyncCheckpoint(path); err == nil {
 		t.Fatal("checkpoint with unknown field was accepted")
 	}
+	if err := os.WriteFile(path, []byte(`{}`+" "+`{}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadSyncCheckpoint(path); err == nil {
+		t.Fatal("checkpoint with trailing JSON value was accepted")
+	}
 	if err := os.WriteFile(path, []byte("{corrupt"), 0600); err != nil {
 		t.Fatal(err)
 	}
