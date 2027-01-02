@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/docufank/docufank.chain/internal/storage"
+	"github.com/docufank/docufank.chain/internal/utxoblock"
 )
 
 func TestInterruptedSyncNeverActivatesPartialChainAndCanRetry(t *testing.T) {
