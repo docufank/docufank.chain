@@ -17,13 +17,13 @@ const SyncCheckpointVersion uint32 = 1
 // authoritative chain or consensus database; every block is replay-validated
 // before completeSync may activate the candidate.
 type SyncCheckpoint struct {
-	Version     uint32              `json:"version"`
-	NetworkID   string              `json:"network_id"`
-	GenesisHash string              `json:"genesis_hash"`
-	RemoteHeight uint64             `json:"remote_height"`
-	RemoteTip   string              `json:"remote_tip"`
-	NextHeight  uint64              `json:"next_height"`
-	Blocks      []utxoblock.BlockV2 `json:"blocks"`
+	Version      uint32              `json:"version"`
+	NetworkID    string              `json:"network_id"`
+	GenesisHash  string              `json:"genesis_hash"`
+	RemoteHeight uint64              `json:"remote_height"`
+	RemoteTip    string              `json:"remote_tip"`
+	NextHeight   uint64              `json:"next_height"`
+	Blocks       []utxoblock.BlockV2 `json:"blocks"`
 }
 
 func (c *SyncCheckpoint) Validate() error {
